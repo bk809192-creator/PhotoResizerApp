@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.PhotoResizer" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#1E63E9</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+    </style>
+</resources>
