@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -14,15 +15,20 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
 import android.graphics.pdf.PdfDocument
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
@@ -61,7 +67,13 @@ import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val MIN_FILE_KB = 11
+        private const val MIN_FILE_BYTES = 11 * 1024L + 256L
+    }
+
     private lateinit var cropImageView: CropImageView
+    private lateinit var ivLiveRotate: ImageView
     private lateinit var flNoCropContainer: FrameLayout
     private lateinit var ivFullPreview: ImageView
     private lateinit var layoutPlaceholder: LinearLayout
@@ -75,10 +87,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvBtnCamera: TextView
     private lateinit var tvBtnBgStudio: TextView
     private lateinit var tvUploadHint: TextView
-    private lateinit var tvUploadSub: TextView
     private lateinit var tvZoomVal: TextView
     private lateinit var tvAngleVal: TextView
-    private lateinit var tvSizeInfo: TextView
     private lateinit var tvDpiLabel: TextView
     private lateinit var tvTargetKbLabel: TextView
     private lateinit var tvProgressMsg: TextView
@@ -91,7 +101,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPickGalleryEmpty: MaterialButton
     private lateinit var btnCaptureCameraEmpty: MaterialButton
     private lateinit var btnSaveJpg: TextView
-    private lateinit var btnSavePng: TextView
     private lateinit var btnSavePdf: TextView
 
     private lateinit var chipCustom: Chip
@@ -108,6 +117,7 @@ class MainActivity : AppCompatActivity() {
 
     private var adView: AdView? = null
 
+    private var originalUprightBitmap: Bitmap? = null
     private var rawSourceBitmap: Bitmap? = null
     private var rotatedBitmap: Bitmap? = null
     private var fgRemovedBitmap: Bitmap? = null
@@ -119,15 +129,27 @@ class MainActivity : AppCompatActivity() {
     private var panX = 0f
     private var panY = 0f
     private var cropMode = 1 // 0 = No Crop, 1 = Free Crop, 2 = All Sizes
-    private var selectedPreset = "mobile"
 
-    private var useSecondaryLang = false
-    private var secondaryLangCode = "hi"
+    private var lang1Code = "en"
+    private var lang2Code = "hi"
 
     private var cameraImageUri: Uri? = null
     private var pendingSaveFormat: String? = null
 
+    private val zoomHandler = Handler(Looper.getMainLooper())
+    private var zoomDelta = 0f
+    private val zoomRepeatRunnable = object : Runnable {
+        override fun run() {
+            if (zoomDelta != 0f) {
+                stepZoom(zoomDelta)
+                zoomHandler.postDelayed(this, 45)
+            }
+        }
+    }
+
     private val prefs by lazy { getSharedPreferences("resizer_prefs", MODE_PRIVATE) }
+
+    private val allLangs = listOf(LangItem("en", "English")) + AppLangs.secondaryList
 
     private val pickMediaLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -152,7 +174,7 @@ class MainActivity : AppCompatActivity() {
             if (granted && fmt != null) {
                 startResizeAndSave(fmt)
             } else if (!granted) {
-                Toast.makeText(this, "Storage permission needed to save", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, dualSlash(textFor(lang1Code, "permNeed"), textFor(lang2Code, "permNeed")), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -170,19 +192,20 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        secondaryLangCode = prefs.getString("sec_lang", "hi") ?: "hi"
-        useSecondaryLang = prefs.getBoolean("use_sec", false)
+        lang1Code = prefs.getString("lang1", "en") ?: "en"
+        lang2Code = prefs.getString("lang2", "hi") ?: "hi"
 
         bindViews()
         setupBannerAd()
         setupListeners()
         setupKeyboardScrollHelper()
-        applyLanguage()
+        applyDualLanguage()
     }
 
     private fun bindViews() {
         cropImageView = findViewById(R.id.cropImageView)
         cropImageView.guidelines = CropImageView.Guidelines.ON
+        ivLiveRotate = findViewById(R.id.ivLiveRotate)
 
         flNoCropContainer = findViewById(R.id.flNoCropContainer)
         ivFullPreview = findViewById(R.id.ivFullPreview)
@@ -197,10 +220,8 @@ class MainActivity : AppCompatActivity() {
         tvBtnCamera = findViewById(R.id.tvBtnCamera)
         tvBtnBgStudio = findViewById(R.id.tvBtnBgStudio)
         tvUploadHint = findViewById(R.id.tvUploadHint)
-        tvUploadSub = findViewById(R.id.tvUploadSub)
         tvZoomVal = findViewById(R.id.tvZoomVal)
         tvAngleVal = findViewById(R.id.tvAngleVal)
-        tvSizeInfo = findViewById(R.id.tvSizeInfo)
         tvDpiLabel = findViewById(R.id.tvDpiLabel)
         tvTargetKbLabel = findViewById(R.id.tvTargetKbLabel)
         tvProgressMsg = findViewById(R.id.tvProgressMsg)
@@ -213,7 +234,6 @@ class MainActivity : AppCompatActivity() {
         btnPickGalleryEmpty = findViewById(R.id.btnPickGalleryEmpty)
         btnCaptureCameraEmpty = findViewById(R.id.btnCaptureCameraEmpty)
         btnSaveJpg = findViewById(R.id.btnSaveJpg)
-        btnSavePng = findViewById(R.id.btnSavePng)
         btnSavePdf = findViewById(R.id.btnSavePdf)
 
         chipCustom = findViewById(R.id.chipCustom)
@@ -251,34 +271,14 @@ class MainActivity : AppCompatActivity() {
         btnCaptureCameraEmpty.setOnClickListener { openCamera() }
         findViewById<View>(R.id.btnBgStudio).setOnClickListener { runBackgroundRemover() }
 
-        btnLangToggle.setOnClickListener {
-            useSecondaryLang = !useSecondaryLang
-            prefs.edit().putBoolean("use_sec", useSecondaryLang).apply()
-            applyLanguage()
-        }
+        btnLangToggle.setOnClickListener { showDualLanguageDialog() }
+        findViewById<View>(R.id.btnLangPick).setOnClickListener { showDualLanguageDialog() }
 
-        findViewById<View>(R.id.btnLangPick).setOnClickListener { showLanguagePickerDialog() }
+        setupHoldZoomButton(findViewById(R.id.btnZoomIn), +0.01f)
+        setupHoldZoomButton(findViewById(R.id.btnZoomOut), -0.01f)
 
-        findViewById<View>(R.id.btnZoomIn).setOnClickListener {
-            if (rawSourceBitmap == null) return@setOnClickListener
-            currentZoom = (currentZoom + 0.25f).coerceAtMost(3.0f)
-            applyPreviewZoom()
-        }
+        tvZoomVal.setOnClickListener { showCustomZoomDialog() }
 
-        findViewById<View>(R.id.btnZoomOut).setOnClickListener {
-            if (rawSourceBitmap == null) return@setOnClickListener
-            currentZoom = (currentZoom - 0.25f).coerceAtLeast(0.5f)
-            applyPreviewZoom()
-        }
-
-        tvZoomVal.setOnClickListener {
-            currentZoom = 1.0f
-            panX = 0f
-            panY = 0f
-            applyPreviewZoom()
-        }
-
-        // Drag to pan in No-Crop Zoom mode
         var lastTouchX = 0f
         var lastTouchY = 0f
         ivFullPreview.setOnTouchListener { _, event ->
@@ -305,8 +305,16 @@ class MainActivity : AppCompatActivity() {
                 tvAngleVal.text = "${angle}°"
                 if (fromUser && rawSourceBitmap != null) {
                     val delta = angle - currentAngle
-                    ivFullPreview.rotation = delta
-                    cropImageView.rotation = delta
+                    if (cropMode == 0) {
+                        ivFullPreview.rotation = delta
+                    } else {
+                        cropImageView.visibility = View.INVISIBLE
+                        ivLiveRotate.visibility = View.VISIBLE
+                        ivLiveRotate.setImageBitmap(rotatedBitmap ?: rawSourceBitmap)
+                        ivLiveRotate.rotation = delta
+                        ivLiveRotate.scaleX = currentZoom
+                        ivLiveRotate.scaleY = currentZoom
+                    }
                 }
             }
 
@@ -320,7 +328,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.btnRotate90).setOnClickListener {
             if (rawSourceBitmap == null) {
-                Toast.makeText(this, currentStrings().pickPhotoFirst, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             var next = currentAngle + 90f
@@ -340,15 +348,15 @@ class MainActivity : AppCompatActivity() {
                 updateModeVisibility()
             }
 
-        chipCustom.setOnClickListener { selectPreset("custom", 0, 0) }
-        chipMobile.setOnClickListener { selectPreset("mobile", 1080, 1920) }
-        chipTablet.setOnClickListener { selectPreset("tablet", 1536, 2048) }
-        chipDesktop.setOnClickListener { selectPreset("desktop", 1920, 1080) }
+        chipCustom.setOnClickListener { selectPreset(0, 0) }
+        chipMobile.setOnClickListener { selectPreset(1080, 1920) }
+        chipTablet.setOnClickListener { selectPreset(1536, 2048) }
+        chipDesktop.setOnClickListener { selectPreset(1920, 1080) }
         chipPassport.setOnClickListener {
             etDpi.setText("300")
-            selectPreset("passport", 413, 531)
+            selectPreset(413, 531)
         }
-        chipSignature.setOnClickListener { selectPreset("signature", 300, 100) }
+        chipSignature.setOnClickListener { selectPreset(300, 100) }
 
         val dimWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -366,8 +374,58 @@ class MainActivity : AppCompatActivity() {
         findViewById<Chip>(R.id.chip200kb).setOnClickListener { etTargetKb.setText("200") }
 
         btnSaveJpg.setOnClickListener { checkAndSave("JPG") }
-        btnSavePng.setOnClickListener { checkAndSave("PNG") }
         btnSavePdf.setOnClickListener { checkAndSave("PDF") }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupHoldZoomButton(btn: View, delta: Float) {
+        btn.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (rawSourceBitmap != null) {
+                        stepZoom(delta)
+                        zoomDelta = delta
+                        zoomHandler.removeCallbacks(zoomRepeatRunnable)
+                        zoomHandler.postDelayed(zoomRepeatRunnable, 350)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    zoomDelta = 0f
+                    zoomHandler.removeCallbacks(zoomRepeatRunnable)
+                }
+            }
+            true
+        }
+    }
+
+    private fun stepZoom(delta: Float) {
+        val nextPct = ((currentZoom * 100f).toInt() + (delta * 100f).toInt()).coerceIn(1, 500)
+        currentZoom = nextPct / 100f
+        applyPreviewZoom()
+    }
+
+    private fun showCustomZoomDialog() {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(((currentZoom * 100).toInt()).toString())
+            hint = "1 - 500 (%)"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(dualSlash(toBoldSerif("Zoom %"), "ज़ूम % (1-500)"))
+            .setView(input)
+            .setPositiveButton(dualSlash(textFor(lang1Code, "apply"), textFor(lang2Code, "apply"))) { _, _ ->
+                val v = (input.text.toString().toIntOrNull() ?: 100).coerceIn(1, 500)
+                currentZoom = v / 100f
+                applyPreviewZoom()
+            }
+            .setNeutralButton(toBoldSerif("100%")) { _, _ ->
+                currentZoom = 1.0f
+                panX = 0f
+                panY = 0f
+                applyPreviewZoom()
+            }
+            .setNegativeButton(dualSlash(textFor(lang1Code, "cancel"), textFor(lang2Code, "cancel")), null)
+            .show()
     }
 
     private fun setupKeyboardScrollHelper() {
@@ -383,103 +441,261 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun activeLangCode(): String = if (useSecondaryLang) secondaryLangCode else "en"
-    private fun currentStrings(): AppStrings = AppLangs.get(activeLangCode())
-
-    private fun applyLanguage() {
-        val s = currentStrings()
-        val code = activeLangCode()
-        btnLangToggle.text = "EN ⇄ ${secondaryLangCode.uppercase()}"
-
-        tvTitle.text = s.appTitle
-        tvBtnGallery.text = s.gallery
-        tvBtnCamera.text = s.camera
-        tvBtnBgStudio.text = s.bgStudio
-        tvUploadHint.text = s.uploadHint
-        tvUploadSub.text = s.uploadSub
-        btnPickGalleryEmpty.text = s.gallery
-        btnCaptureCameraEmpty.text = s.camera
-
-        btnModeNoCrop.text = s.noCrop
-        btnModeFree.text = s.freeCrop
-        btnModeAllSizes.text = s.allSizes
-
-        chipCustom.text = s.presetCustom
-        chipMobile.text = s.presetMobile
-        chipTablet.text = s.presetTablet
-        chipDesktop.text = s.presetDesktop
-        chipPassport.text = s.presetPassport
-        chipSignature.text = s.presetSignature
-
-        etWidth.hint = s.widthHint
-        etHeight.hint = s.heightHint
-        tvDpiLabel.text = "${s.dpiLabel}:"
-        tvTargetKbLabel.text = "${s.targetKb}:"
-        btnSaveJpg.text = s.saveJpg
-        btnSavePng.text = when (code) {
-            "hi" -> "PNG सेव"
-            "bn" -> "PNG সেভ"
-            "mr" -> "PNG सेव्ह"
-            "te" -> "PNG సేవ్"
-            "ta" -> "PNG சேமி"
-            "gu" -> "PNG સેવ"
-            "pa" -> "PNG ਸੇਵ"
-            "es" -> "Guardar PNG"
-            "fr" -> "Enreg. PNG"
-            else -> "Save PNG"
+    private fun toBoldSerif(input: String): String {
+        val sb = StringBuilder(input.length * 2)
+        for (ch in input) {
+            when (ch) {
+                in 'A'..'Z' -> sb.append(Character.toChars(0x1D400 + (ch - 'A')))
+                in 'a'..'z' -> sb.append(Character.toChars(0x1D41A + (ch - 'a')))
+                in '0'..'9' -> sb.append(Character.toChars(0x1D7CE + (ch - '0')))
+                else -> sb.append(ch)
+            }
         }
-        btnSavePdf.text = s.savePdf
-        updateSizeInfoText()
+        return sb.toString()
     }
 
-    private fun showLanguagePickerDialog() {
-        val names = AppLangs.secondaryList.map { it.name }.toTypedArray()
-        val currentIndex = AppLangs.secondaryList.indexOfFirst { it.code == secondaryLangCode }.coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle(currentStrings().pickLangTitle)
-            .setSingleChoiceItems(names, currentIndex) { dialog, which ->
-                secondaryLangCode = AppLangs.secondaryList[which].code
-                useSecondaryLang = true
-                prefs.edit()
-                    .putString("sec_lang", secondaryLangCode)
-                    .putBoolean("use_sec", true)
-                    .apply()
-                applyLanguage()
-                dialog.dismiss()
+    private fun stylePart(code: String, text: String): String =
+        if (code == "en") toBoldSerif(text) else text
+
+    private fun dualLine(t1: String, t2: String): String {
+        val s1 = stylePart(lang1Code, t1)
+        val s2 = stylePart(lang2Code, t2)
+        return if (lang1Code == lang2Code || s1 == s2) s1 else "$s1\n$s2"
+    }
+
+    private fun dualSlash(t1: String, t2: String): String {
+        val s1 = stylePart(lang1Code, t1)
+        val s2 = stylePart(lang2Code, t2)
+        return if (lang1Code == lang2Code || s1 == s2) s1 else "$s1 / $s2"
+    }
+
+    private fun textFor(code: String, key: String): String {
+        return when (key) {
+            "photoUpload" -> when (code) {
+                "hi" -> "फोटो अपलोड"
+                "bn" -> "ফটো আপলোড"
+                "mr" -> "फोटो अपलोड"
+                "te" -> "ఫోటో అప్‌లోడ్"
+                "ta" -> "புகைப்படம் பதிவேற்று"
+                "gu" -> "ફોટો અપલોડ"
+                "kn" -> "ಫೋಟೋ ಅಪ್‌ಲೋಡ್"
+                "ml" -> "ഫോട്ടോ അപ്‌ലോഡ്"
+                "pa" -> "ਫੋਟੋ ਅੱਪਲੋਡ"
+                "or" -> "ଫଟୋ ଅପଲୋଡ୍"
+                "ur" -> "فوٹو اپ لوڈ"
+                "es" -> "Subir Foto"
+                "ar" -> "رفع صورة"
+                "fr" -> "Photo Upload"
+                else -> "Photo Upload"
             }
-            .setNegativeButton("Cancel", null)
+            "bgRemove" -> when (code) {
+                "hi" -> "बैकग्राउंड रिमूव"
+                "bn" -> "ব্যাকগ্রাউন্ড রিমুভ"
+                "mr" -> "बॅकग्राउंड रिमूव्ह"
+                "te" -> "బ్యాక్‌గ్రౌండ్ తొలగించు"
+                "ta" -> "பின்னணி நீக்கு"
+                "gu" -> "બેકગ્રાઉન્ડ રિમૂવ"
+                "kn" -> "ಹಿನ್ನೆಲೆ ತೆಗೆ"
+                "ml" -> "പശ്ചാത്തലം നീക്കുക"
+                "pa" -> "ਬੈਕਗ੍ਰਾਊਂਡ ਹਟਾਓ"
+                "or" -> "ବ୍ୟାକଗ୍ରାଉଣ୍ଡ ହଟାନ୍ତୁ"
+                "ur" -> "بیک گراؤنڈ ہٹائیں"
+                "es" -> "Quitar Fondo"
+                "ar" -> "إزالة الخلفية"
+                "fr" -> "Supprimer Fond"
+                else -> "Background Remove"
+            }
+            "width" -> when (code) {
+                "hi", "mr" -> "चौड़ाई (px)"
+                "bn" -> "প্রস্থ (px)"
+                "gu" -> "પહોળાઈ (px)"
+                "pa" -> "ਚੌੜਾਈ (px)"
+                "es" -> "Ancho (px)"
+                else -> "Width (px)"
+            }
+            "height" -> when (code) {
+                "hi", "mr" -> "लंबाई (px)"
+                "bn" -> "উচ্চতা (px)"
+                "gu" -> "ઊંચાઈ (px)"
+                "pa" -> "ਲੰਬਾਈ (px)"
+                "es" -> "Alto (px)"
+                else -> "Height (px)"
+            }
+            "dpi" -> when (code) {
+                "hi", "mr" -> "डीपीआई"
+                else -> "DPI"
+            }
+            "kb" -> when (code) {
+                "hi" -> "साइज़ KB"
+                "mr" -> "साईझ KB"
+                "bn" -> "সাইজ KB"
+                "gu" -> "સાઈઝ KB"
+                "pa" -> "ਸਾਈਜ਼ KB"
+                else -> "Target KB"
+            }
+            "passport" -> when (code) {
+                "hi", "mr" -> "पासपोर्ट"
+                "bn" -> "পাসপোর্ট"
+                "gu" -> "પાસપોર્ટ"
+                "pa" -> "ਪਾਸਪੋਰਟ"
+                else -> "Passport"
+            }
+            "sign" -> when (code) {
+                "hi" -> "हस्ताक्षर"
+                "mr" -> "सही"
+                "bn" -> "স্বাক্ষর"
+                "gu" -> "સહી"
+                "pa" -> "ਦਸਤਖਤ"
+                else -> "Sign"
+            }
+            "custom" -> when (code) {
+                "hi" -> "कस्टम"
+                "mr" -> "कस्टम"
+                "bn" -> "কাস্টম"
+                "gu" -> "કસ્ટમ"
+                "pa" -> "ਕਸਟਮ"
+                else -> "Custom"
+            }
+            "apply" -> when (code) {
+                "hi" -> "लागू करें"
+                "mr" -> "लागू करा"
+                "bn" -> "প্রয়োগ করুন"
+                "gu" -> "લાગુ કરો"
+                "pa" -> "ਲਾਗੂ ਕਰੋ"
+                "es" -> "Aplicar"
+                else -> "Apply"
+            }
+            "cancel" -> when (code) {
+                "hi" -> "रद्द करें"
+                "mr" -> "रद्द करा"
+                "bn" -> "বাতিল"
+                "gu" -> "રદ કરો"
+                "pa" -> "ਰੱਦ ਕਰੋ"
+                "es" -> "Cancelar"
+                else -> "Cancel"
+            }
+            "galleryBg" -> when (code) {
+                "hi" -> "गैलरी से बैकग्राउंड चुनें"
+                "mr" -> "गॅलरीतून बॅकग्राउंड निवडा"
+                "es" -> "Fondo de Galería"
+                else -> "Gallery Background"
+            }
+            "permNeed" -> when (code) {
+                "hi" -> "सेव करने के लिए स्टोरेज अनुमति दें"
+                else -> "Storage permission needed"
+            }
+            else -> ""
+        }
+    }
+
+    private fun applyDualLanguage() {
+        val s1 = AppLangs.get(lang1Code)
+        val s2 = AppLangs.get(lang2Code)
+
+        btnLangToggle.text = toBoldSerif(lang1Code.uppercase()) + " + " + toBoldSerif(lang2Code.uppercase())
+
+        tvTitle.text = dualSlash(s1.appTitle, s2.appTitle)
+        tvBtnGallery.text = dualLine(s1.gallery, s2.gallery)
+        tvBtnCamera.text = dualLine(s1.camera, s2.camera)
+        tvBtnBgStudio.text = dualLine(textFor(lang1Code, "bgRemove"), textFor(lang2Code, "bgRemove"))
+
+        tvUploadHint.text = dualLine(textFor(lang1Code, "photoUpload"), textFor(lang2Code, "photoUpload"))
+        btnPickGalleryEmpty.text = dualLine(s1.gallery, s2.gallery)
+        btnCaptureCameraEmpty.text = dualLine(s1.camera, s2.camera)
+
+        btnModeNoCrop.text = dualLine(s1.noCrop, s2.noCrop)
+        btnModeFree.text = dualLine(s1.freeCrop, s2.freeCrop)
+        btnModeAllSizes.text = dualLine(s1.allSizes, s2.allSizes)
+
+        chipCustom.text = dualSlash(textFor(lang1Code, "custom"), textFor(lang2Code, "custom"))
+        chipMobile.text = dualSlash(s1.presetMobile, s2.presetMobile)
+        chipTablet.text = dualSlash(s1.presetTablet, s2.presetTablet)
+        chipDesktop.text = dualSlash(s1.presetDesktop, s2.presetDesktop)
+        chipPassport.text = dualSlash(textFor(lang1Code, "passport"), textFor(lang2Code, "passport"))
+        chipSignature.text = dualSlash(textFor(lang1Code, "sign"), textFor(lang2Code, "sign"))
+
+        etWidth.hint = dualSlash(textFor(lang1Code, "width"), textFor(lang2Code, "width"))
+        etHeight.hint = dualSlash(textFor(lang1Code, "height"), textFor(lang2Code, "height"))
+        tvDpiLabel.text = dualLine(textFor(lang1Code, "dpi"), textFor(lang2Code, "dpi"))
+        tvTargetKbLabel.text = dualLine(textFor(lang1Code, "kb"), textFor(lang2Code, "kb"))
+
+        btnSaveJpg.text = dualLine(s1.saveJpg, s2.saveJpg)
+        btnSavePdf.text = dualLine(s1.savePdf, s2.savePdf)
+    }
+
+    private fun showDualLanguageDialog() {
+        val lang1Name = allLangs.firstOrNull { it.code == lang1Code }?.name ?: "English"
+        val lang2Name = allLangs.firstOrNull { it.code == lang2Code }?.name ?: "हिन्दी (Hindi)"
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 28, 48, 12)
+        }
+        val b1 = MaterialButton(this).apply {
+            text = "1st Language: $lang1Name"
+            setOnClickListener {
+                pickSingleLanguage(isFirst = true) { dialog ->
+                    dialog.dismiss()
+                    showDualLanguageDialog()
+                }
+            }
+        }
+        val b2 = MaterialButton(this).apply {
+            text = "2nd Language: $lang2Name"
+            setOnClickListener {
+                pickSingleLanguage(isFirst = false) { dialog ->
+                    dialog.dismiss()
+                    showDualLanguageDialog()
+                }
+            }
+        }
+        layout.addView(b1)
+        layout.addView(b2)
+
+        AlertDialog.Builder(this)
+            .setTitle(dualSlash(toBoldSerif("Choose 2 Languages"), "2 भाषाएं चुनें"))
+            .setView(layout)
+            .setPositiveButton("OK", null)
             .show()
     }
 
-    private fun selectPreset(key: String, w: Int, h: Int) {
-        selectedPreset = key
+    private fun pickSingleLanguage(isFirst: Boolean, onDone: (AlertDialog) -> Unit) {
+        val names = allLangs.map { it.name }.toTypedArray()
+        val currentCode = if (isFirst) lang1Code else lang2Code
+        val idx = allLangs.indexOfFirst { it.code == currentCode }.coerceAtLeast(0)
+        var dialogRef: AlertDialog? = null
+        dialogRef = AlertDialog.Builder(this)
+            .setTitle(if (isFirst) "Select 1st Language" else "Select 2nd Language")
+            .setSingleChoiceItems(names, idx) { _, which ->
+                val chosen = allLangs[which].code
+                if (isFirst) {
+                    lang1Code = chosen
+                    prefs.edit().putString("lang1", chosen).apply()
+                } else {
+                    lang2Code = chosen
+                    prefs.edit().putString("lang2", chosen).apply()
+                }
+                applyDualLanguage()
+                dialogRef?.let { onDone(it) }
+            }
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialogRef.show()
+    }
+
+    private fun selectPreset(w: Int, h: Int) {
         if (w > 0 && h > 0) {
             etWidth.setText(w.toString())
             etHeight.setText(h.toString())
         }
-        updateSizeInfoText()
         applyCropperAspectRatio()
-    }
-
-    private fun updateSizeInfoText() {
-        val s = currentStrings()
-        tvSizeInfo.text = when (selectedPreset) {
-            "mobile" -> s.infoMobile
-            "tablet" -> s.infoTablet
-            "desktop" -> s.infoDesktop
-            "passport" -> s.infoPassport
-            "signature" -> s.infoSignature
-            else -> s.infoCustom
-        }
     }
 
     private fun updateModeVisibility() {
         val hasPhoto = rawSourceBitmap != null
         layoutAllSizesBar.visibility = if (cropMode == 2) View.VISIBLE else View.GONE
-        tvSizeInfo.visibility = if (cropMode == 2) View.VISIBLE else View.GONE
         layoutDimensions.visibility = if (cropMode == 2 || cropMode == 0) View.VISIBLE else View.GONE
-
-        if (cropMode == 2) updateSizeInfoText()
+        ivLiveRotate.visibility = View.GONE
 
         if (!hasPhoto) {
             layoutPlaceholder.visibility = View.VISIBLE
@@ -505,7 +721,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyPreviewZoom() {
-        tvZoomVal.text = "${(currentZoom * 100).toInt()}%"
+        val pct = (currentZoom * 100).toInt().coerceIn(1, 500)
+        tvZoomVal.text = "${pct}%"
         if (cropMode == 0) {
             ivFullPreview.scaleX = currentZoom
             ivFullPreview.scaleY = currentZoom
@@ -541,7 +758,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadSelectedPhoto(uri: Uri) {
-        tvProgressMsg.text = currentStrings().processing
+        tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
         progressOverlay.visibility = View.VISIBLE
         Thread {
             val bmp = decodeScaledBitmapFromUri(uri, 2200)
@@ -551,6 +768,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "Could not load photo", Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
+                originalUprightBitmap = bmp
                 rawSourceBitmap = bmp
                 rotatedBitmap = bmp
                 currentAngle = 0f
@@ -570,10 +788,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshImageViews(bmp: Bitmap) {
+        ivLiveRotate.visibility = View.GONE
+        ivLiveRotate.rotation = 0f
         ivFullPreview.rotation = 0f
         cropImageView.rotation = 0f
         ivFullPreview.setImageBitmap(bmp)
         cropImageView.setImageBitmap(bmp)
+        if (cropMode != 0) cropImageView.visibility = View.VISIBLE
     }
 
     private fun applyRotationAngle(angle: Float) {
@@ -596,16 +817,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun runBackgroundRemover() {
-        val src = rotatedBitmap ?: rawSourceBitmap
+        val src = originalUprightBitmap ?: rawSourceBitmap
         if (src == null) {
-            Toast.makeText(this, currentStrings().pickPhotoFirst, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
             return
         }
-        tvProgressMsg.text = currentStrings().removingBg
+        tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).removingBg, AppLangs.get(lang2Code).removingBg)
         progressOverlay.visibility = View.VISIBLE
 
-        val inputBmp = scaleDownIfNeeded(src, 1400)
+        val inputBmp = scaleDownIfNeeded(src, 1600)
         val options = SubjectSegmenterOptions.Builder()
+            .enableForegroundConfidenceMask()
             .enableForegroundBitmap()
             .build()
         val segmenter = SubjectSegmentation.getClient(options)
@@ -613,75 +835,213 @@ class MainActivity : AppCompatActivity() {
 
         segmenter.process(inputImage)
             .addOnSuccessListener { result ->
-                progressOverlay.visibility = View.GONE
-                val fg = result.foregroundBitmap
-                if (fg == null) {
-                    Toast.makeText(this, "Subject not found clearly", Toast.LENGTH_SHORT).show()
-                    return@addOnSuccessListener
-                }
-                fgRemovedBitmap = fg
-                bgEditedBitmap = fg
-                showBackgroundStudioDialog(fg)
+                Thread {
+                    val refinedFg = buildRefinedForeground(inputBmp, result.foregroundConfidenceMask)
+                        ?: result.foregroundBitmap
+                    runOnUiThread {
+                        progressOverlay.visibility = View.GONE
+                        if (refinedFg == null) {
+                            Toast.makeText(this, "Subject not found", Toast.LENGTH_SHORT).show()
+                            return@runOnUiThread
+                        }
+                        fgRemovedBitmap = refinedFg
+                        bgEditedBitmap = refinedFg
+                        showVisualColorBgDialog(refinedFg)
+                    }
+                }.start()
             }
             .addOnFailureListener { e ->
                 progressOverlay.visibility = View.GONE
-                Toast.makeText(this, "BG Remove error (check internet 1st time): ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Background Remove error: ${e.message}", Toast.LENGTH_LONG).show()
             }
     }
 
-    private fun showBackgroundStudioDialog(fg: Bitmap) {
-        val container = LinearLayout(this).apply {
+    private fun buildRefinedForeground(src: Bitmap, mask: java.nio.FloatBuffer?): Bitmap? {
+        if (mask == null) return null
+        return try {
+            val w = src.width
+            val h = src.height
+            val total = w * h
+            val pixels = IntArray(total)
+            src.getPixels(pixels, 0, w, 0, 0, w, h)
+            mask.rewind()
+            for (i in 0 until total) {
+                val conf = mask.get()
+                val alpha = when {
+                    conf >= 0.45f -> 255
+                    conf <= 0.16f -> 0
+                    else -> (((conf - 0.16f) / 0.29f) * 255f).toInt().coerceIn(0, 255)
+                }
+                pixels[i] = (alpha shl 24) or (pixels[i] and 0x00FFFFFF)
+            }
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            out.setPixels(pixels, 0, w, 0, 0, w, h)
+            out
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun createCheckerboardBitmap(): Bitmap {
+        val tile = 24
+        val bmp = Bitmap.createBitmap(tile * 2, tile * 2, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val light = Paint().apply { color = Color.parseColor("#F1F5F9") }
+        val dark = Paint().apply { color = Color.parseColor("#CBD5E1") }
+        c.drawRect(0f, 0f, tile.toFloat(), tile.toFloat(), light)
+        c.drawRect(tile.toFloat(), 0f, (tile * 2).toFloat(), tile.toFloat(), dark)
+        c.drawRect(0f, tile.toFloat(), tile.toFloat(), (tile * 2).toFloat(), dark)
+        c.drawRect(tile.toFloat(), tile.toFloat(), (tile * 2).toFloat(), (tile * 2).toFloat(), light)
+        return bmp
+    }
+
+    private fun showVisualColorBgDialog(fg: Bitmap) {
+        val dp = resources.displayMetrics.density
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 24, 36, 12)
+            setPadding((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
+        }
+
+        val previewFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (220 * dp).toInt())
+        }
+        val checkerView = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            background = object : android.graphics.drawable.Drawable() {
+                val p = Paint().apply {
+                    shader = BitmapShader(createCheckerboardBitmap(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+                }
+                override fun draw(canvas: Canvas) { canvas.drawRect(bounds, p) }
+                override fun setAlpha(alpha: Int) {}
+                override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+                @Deprecated("Deprecated")
+                override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
+            }
         }
         val preview = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 460)
-            setBackgroundColor(Color.parseColor("#E2E8F0"))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             scaleType = ImageView.ScaleType.FIT_CENTER
             setImageBitmap(fg)
         }
         bgPreviewImageView = preview
-        container.addView(preview)
+        previewFrame.addView(checkerView)
+        previewFrame.addView(preview)
+        root.addView(previewFrame)
 
-        val optionsLabel = arrayOf(
-            "Transparent (Best for PNG)",
-            "White Background",
-            "Passport Blue",
-            "Sky Blue",
-            "Studio Red",
-            "Black Background",
-            "Gradient: Sunset",
-            "Gradient: Ocean",
-            "Gradient: Royal Purple",
-            "Pick Photo from Gallery"
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, (12 * dp).toInt(), 0, (6 * dp).toInt())
+        }
+
+        val solids = listOf(
+            null,
+            Color.WHITE,
+            Color.parseColor("#1D4ED8"),
+            Color.parseColor("#38BDF8"),
+            Color.parseColor("#DC2626"),
+            Color.parseColor("#111827")
         )
+        for (colorVal in solids) {
+            val box = makeColorBox(dp, colorVal, null, null, isTransparent = (colorVal == null))
+            box.setOnClickListener {
+                val bmp = if (colorVal == null) fg else compositeSolid(fg, colorVal)
+                bgEditedBitmap = bmp
+                preview.setImageBitmap(bmp)
+            }
+            row1.addView(box)
+        }
+        root.addView(row1)
+
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, (4 * dp).toInt(), 0, (10 * dp).toInt())
+        }
+
+        val extraSolids = listOf(
+            Color.parseColor("#10B981"),
+            Color.parseColor("#FACC15"),
+            Color.parseColor("#E2E8F0")
+        )
+        for (cVal in extraSolids) {
+            val box = makeColorBox(dp, cVal, null, null, false)
+            box.setOnClickListener {
+                val bmp = compositeSolid(fg, cVal)
+                bgEditedBitmap = bmp
+                preview.setImageBitmap(bmp)
+            }
+            row2.addView(box)
+        }
+
+        val gradients = listOf(
+            Pair(Color.parseColor("#FF7E5F"), Color.parseColor("#FEB47B")),
+            Pair(Color.parseColor("#2193B0"), Color.parseColor("#6DD5ED")),
+            Pair(Color.parseColor("#6A11CB"), Color.parseColor("#2575FC"))
+        )
+        for (grad in gradients) {
+            val box = makeColorBox(dp, null, grad.first, grad.second, false)
+            box.setOnClickListener {
+                val bmp = compositeGradient(fg, grad.first, grad.second)
+                bgEditedBitmap = bmp
+                preview.setImageBitmap(bmp)
+            }
+            row2.addView(box)
+        }
+        root.addView(row2)
+
+        val galleryBtn = MaterialButton(this).apply {
+            text = dualSlash(textFor(lang1Code, "galleryBg"), textFor(lang2Code, "galleryBg"))
+            setOnClickListener {
+                pickBgPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+        }
+        root.addView(galleryBtn)
 
         AlertDialog.Builder(this)
-            .setTitle("Background Studio (AI)")
-            .setView(container)
-            .setItems(optionsLabel) { _, which ->
-                when (which) {
-                    0 -> bgEditedBitmap = fg
-                    1 -> bgEditedBitmap = compositeSolid(fg, Color.WHITE)
-                    2 -> bgEditedBitmap = compositeSolid(fg, Color.parseColor("#1D4ED8"))
-                    3 -> bgEditedBitmap = compositeSolid(fg, Color.parseColor("#38BDF8"))
-                    4 -> bgEditedBitmap = compositeSolid(fg, Color.parseColor("#DC2626"))
-                    5 -> bgEditedBitmap = compositeSolid(fg, Color.parseColor("#111827"))
-                    6 -> bgEditedBitmap = compositeGradient(fg, Color.parseColor("#FF7E5F"), Color.parseColor("#FEB47B"))
-                    7 -> bgEditedBitmap = compositeGradient(fg, Color.parseColor("#2193B0"), Color.parseColor("#6DD5ED"))
-                    8 -> bgEditedBitmap = compositeGradient(fg, Color.parseColor("#6A11CB"), Color.parseColor("#2575FC"))
-                    9 -> {
-                        pickBgPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        return@setItems
-                    }
-                }
+            .setTitle(dualSlash(textFor(lang1Code, "bgRemove"), textFor(lang2Code, "bgRemove")))
+            .setView(root)
+            .setPositiveButton(dualSlash(textFor(lang1Code, "apply"), textFor(lang2Code, "apply"))) { _, _ ->
                 bgEditedBitmap?.let { applyNewBgToEditor(it) }
             }
-            .setPositiveButton("Use This") { _, _ ->
-                bgEditedBitmap?.let { applyNewBgToEditor(it) }
-            }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(dualSlash(textFor(lang1Code, "cancel"), textFor(lang2Code, "cancel")), null)
             .show()
+    }
+
+    private fun makeColorBox(
+        dp: Float,
+        solidColor: Int?,
+        gradStart: Int?,
+        gradEnd: Int?,
+        isTransparent: Boolean
+    ): View {
+        val size = (44 * dp).toInt()
+        val margin = (4 * dp).toInt()
+        val drawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 10 * dp
+            setStroke((2 * dp).toInt(), Color.parseColor("#94A3B8"))
+            when {
+                isTransparent -> setColor(Color.TRANSPARENT)
+                solidColor != null -> setColor(solidColor)
+                gradStart != null && gradEnd != null -> {
+                    colors = intArrayOf(gradStart, gradEnd)
+                    orientation = GradientDrawable.Orientation.TL_BR
+                }
+            }
+        }
+        return TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                setMargins(margin, 0, margin, 0)
+            }
+            background = drawable
+            gravity = Gravity.CENTER
+            if (isTransparent) {
+                text = "✕"
+                textSize = 16f
+                setTextColor(Color.parseColor("#64748B"))
+            }
+        }
     }
 
     private fun applyCustomPhotoBackground(uri: Uri) {
@@ -695,18 +1055,23 @@ class MainActivity : AppCompatActivity() {
                 val dstRect = Rect(0, 0, fg.width, fg.height)
                 canvas.drawBitmap(bgBmp, srcRect, dstRect, Paint(Paint.FILTER_BITMAP_FLAG))
                 canvas.drawBitmap(fg, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-                runOnUiThread { applyNewBgToEditor(out) }
+                runOnUiThread {
+                    bgEditedBitmap = out
+                    bgPreviewImageView?.setImageBitmap(out)
+                }
             }
         }.start()
     }
 
     private fun applyNewBgToEditor(bmp: Bitmap) {
+        originalUprightBitmap = bmp
         rawSourceBitmap = bmp
-        rotatedBitmap = bmp
-        currentAngle = 0f
-        seekRotate.progress = 180
-        tvAngleVal.text = "0°"
-        refreshImageViews(bmp)
+        if (currentAngle == 0f) {
+            rotatedBitmap = bmp
+            refreshImageViews(bmp)
+        } else {
+            applyRotationAngle(currentAngle)
+        }
     }
 
     private fun compositeSolid(fg: Bitmap, color: Int): Bitmap {
@@ -730,19 +1095,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkAndSave(format: String) {
         if (rawSourceBitmap == null) {
-            Toast.makeText(this, currentStrings().pickPhotoFirst, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
             return
         }
-        val targetKb = etTargetKb.text.toString().toIntOrNull() ?: 0
-        if (targetKb < 5) {
-            Toast.makeText(this, "Enter Target KB (min 5)", Toast.LENGTH_SHORT).show()
-            return
+        val enteredKb = etTargetKb.text.toString().toIntOrNull() ?: 0
+        if (enteredKb < MIN_FILE_KB) {
+            etTargetKb.setText(MIN_FILE_KB.toString())
+            Toast.makeText(this, "Min $MIN_FILE_KB KB", Toast.LENGTH_SHORT).show()
         }
         if (cropMode == 2) {
             val w = etWidth.text.toString().toIntOrNull() ?: 0
             val h = etHeight.text.toString().toIntOrNull() ?: 0
             if (w <= 0 || h <= 0) {
-                Toast.makeText(this, "Enter valid Width & Height", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Enter Width & Height", Toast.LENGTH_SHORT).show()
                 return
             }
         }
@@ -757,6 +1122,28 @@ class MainActivity : AppCompatActivity() {
         startResizeAndSave(format)
     }
 
+    private fun renderNoCropZoomBitmap(src: Bitmap, outW: Int, outH: Int): Bitmap {
+        val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(Color.WHITE)
+
+        val fitScale = minOf(outW.toFloat() / src.width, outH.toFloat() / src.height)
+        val finalScale = fitScale * currentZoom
+        val drawW = src.width * finalScale
+        val drawH = src.height * finalScale
+
+        val containerW = flNoCropContainer.width.coerceAtLeast(1).toFloat()
+        val containerH = flNoCropContainer.height.coerceAtLeast(1).toFloat()
+        val shiftX = (panX / containerW) * outW
+        val shiftY = (panY / containerH) * outH
+
+        val left = (outW - drawW) / 2f + shiftX
+        val top = (outH - drawH) / 2f + shiftY
+        val dst = Rect(left.toInt(), top.toInt(), (left + drawW).toInt(), (top + drawH).toInt())
+        canvas.drawBitmap(src, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
     private fun startResizeAndSave(format: String) {
         val workBitmap: Bitmap? = if (cropMode == 0) {
             rotatedBitmap ?: rawSourceBitmap
@@ -764,26 +1151,34 @@ class MainActivity : AppCompatActivity() {
             cropImageView.getCroppedImage()
         }
         if (workBitmap == null) {
-            Toast.makeText(this, "Please wait for image to load", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please wait", Toast.LENGTH_SHORT).show()
             return
         }
 
-        val targetKb = etTargetKb.text.toString().toIntOrNull() ?: 50
-        val targetBytes = targetKb * 1024L
+        val targetKb = (etTargetKb.text.toString().toIntOrNull() ?: 50).coerceAtLeast(MIN_FILE_KB)
+        val targetBytes = maxOf(targetKb * 1024L, MIN_FILE_BYTES)
         val dpi = (etDpi.text.toString().toIntOrNull() ?: 300).coerceIn(72, 1200)
         val reqW = etWidth.text.toString().toIntOrNull() ?: 0
         val reqH = etHeight.text.toString().toIntOrNull() ?: 0
         val lockExactSize = (cropMode == 2 && reqW > 0 && reqH > 0) || (cropMode == 0 && reqW > 0 && reqH > 0)
 
-        tvProgressMsg.text = currentStrings().processing
+        tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
         progressOverlay.visibility = View.VISIBLE
 
         Thread {
             try {
-                val sizedBitmap = if (lockExactSize) {
-                    Bitmap.createScaledBitmap(workBitmap, reqW.coerceAtMost(4096), reqH.coerceAtMost(4096), true)
-                } else {
-                    workBitmap
+                val sizedBitmap = when {
+                    cropMode == 0 -> {
+                        val outW = (if (reqW > 0) reqW else workBitmap.width).coerceIn(60, 4096)
+                        val outH = (if (reqH > 0) reqH else workBitmap.height).coerceIn(60, 4096)
+                        if (currentZoom != 1.0f || panX != 0f || panY != 0f) {
+                            renderNoCropZoomBitmap(workBitmap, outW, outH)
+                        } else {
+                            Bitmap.createScaledBitmap(workBitmap, outW, outH, true)
+                        }
+                    }
+                    lockExactSize -> Bitmap.createScaledBitmap(workBitmap, reqW.coerceAtMost(4096), reqH.coerceAtMost(4096), true)
+                    else -> workBitmap
                 }
 
                 val outBytes: ByteArray
@@ -791,28 +1186,20 @@ class MainActivity : AppCompatActivity() {
                 val savedUri: Uri?
                 val fileName: String
 
-                when (format) {
-                    "JPG" -> {
-                        val opaque = ensureOpaqueWhite(sizedBitmap)
-                        val rawJpg = compressToJpgBytes(opaque, targetBytes, allowDownscale = !lockExactSize)
-                        outBytes = applyDpiToJpg(rawJpg, dpi, targetBytes)
-                        mimeType = "image/jpeg"
-                        fileName = "Photo_${System.currentTimeMillis()}.jpg"
-                        savedUri = saveBytesToPictures(fileName, mimeType, outBytes)
-                    }
-                    "PNG" -> {
-                        outBytes = compressToPngBytes(sizedBitmap, targetBytes, allowDownscale = !lockExactSize)
-                        mimeType = "image/png"
-                        fileName = "Photo_${System.currentTimeMillis()}.png"
-                        savedUri = saveBytesToPictures(fileName, mimeType, outBytes)
-                    }
-                    else -> {
-                        val opaque = ensureOpaqueWhite(sizedBitmap)
-                        outBytes = compressToPdfBytes(opaque, targetBytes, dpi)
-                        mimeType = "application/pdf"
-                        fileName = "Photo_${System.currentTimeMillis()}.pdf"
-                        savedUri = saveBytesToDownloads(fileName, mimeType, outBytes)
-                    }
+                if (format == "JPG") {
+                    val opaque = ensureOpaqueWhite(sizedBitmap)
+                    val rawJpg = compressToJpgBytes(opaque, targetBytes, allowDownscale = !lockExactSize)
+                    val withDpi = applyDpiToJpg(rawJpg, dpi, targetBytes)
+                    outBytes = ensureMinJpgBytes(withDpi, MIN_FILE_BYTES)
+                    mimeType = "image/jpeg"
+                    fileName = "Photo_${System.currentTimeMillis()}.jpg"
+                    savedUri = saveBytesToPictures(fileName, mimeType, outBytes)
+                } else {
+                    val opaque = ensureOpaqueWhite(sizedBitmap)
+                    outBytes = compressToPdfBytes(opaque, targetBytes, dpi)
+                    mimeType = "application/pdf"
+                    fileName = "Photo_${System.currentTimeMillis()}.pdf"
+                    savedUri = saveBytesToDownloads(fileName, mimeType, outBytes)
                 }
 
                 val finalKb = outBytes.size / 1024.0
@@ -841,6 +1228,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun compressToJpgBytes(bitmap: Bitmap, maxBytes: Long, allowDownscale: Boolean): ByteArray {
+        val safeMax = maxOf(maxBytes, MIN_FILE_BYTES)
         var current = bitmap
         var best = ByteArray(0)
         for (step in 0..8) {
@@ -852,18 +1240,25 @@ class MainActivity : AppCompatActivity() {
                 val baos = ByteArrayOutputStream()
                 current.compress(Bitmap.CompressFormat.JPEG, mid, baos)
                 val data = baos.toByteArray()
-                if (data.size <= maxBytes) {
+                if (data.size <= safeMax) {
                     stepBest = data
                     low = mid + 1
                 } else {
                     high = mid - 1
                 }
             }
-            if (stepBest != null) return stepBest
+            if (stepBest != null) {
+                return if (stepBest.size >= MIN_FILE_BYTES) stepBest else {
+                    val maxQ = ByteArrayOutputStream()
+                    current.compress(Bitmap.CompressFormat.JPEG, 100, maxQ)
+                    val q100 = maxQ.toByteArray()
+                    if (q100.size <= safeMax) q100 else stepBest
+                }
+            }
             val fallback = ByteArrayOutputStream()
             current.compress(Bitmap.CompressFormat.JPEG, 5, fallback)
             best = fallback.toByteArray()
-            if (best.size <= maxBytes) return best
+            if (best.size <= safeMax) return best
             if (!allowDownscale && step >= 2) break
             val nw = (current.width * 0.8f).toInt().coerceAtLeast(60)
             val nh = (current.height * 0.8f).toInt().coerceAtLeast(60)
@@ -871,6 +1266,35 @@ class MainActivity : AppCompatActivity() {
             current = Bitmap.createScaledBitmap(current, nw, nh, true)
         }
         return best
+    }
+
+    private fun ensureMinJpgBytes(jpgBytes: ByteArray, minBytes: Long): ByteArray {
+        if (jpgBytes.size >= minBytes || jpgBytes.size < 20) return jpgBytes
+        val needed = (minBytes - jpgBytes.size).toInt()
+        val payloadLen = (needed - 4).coerceAtLeast(16)
+        val segLen = payloadLen + 2
+
+        var insertPos = 2
+        while (insertPos + 4 < jpgBytes.size &&
+            jpgBytes[insertPos] == 0xFF.toByte() &&
+            (jpgBytes[insertPos + 1].toInt() and 0xF0) == 0xE0
+        ) {
+            val len = ((jpgBytes[insertPos + 2].toInt() and 0xFF) shl 8) or
+                (jpgBytes[insertPos + 3].toInt() and 0xFF)
+            insertPos += 2 + len
+        }
+        if (insertPos >= jpgBytes.size) insertPos = 2
+
+        val out = ByteArrayOutputStream(jpgBytes.size + payloadLen + 4)
+        out.write(jpgBytes, 0, insertPos)
+        out.write(0xFF)
+        out.write(0xFE)
+        out.write((segLen shr 8) and 0xFF)
+        out.write(segLen and 0xFF)
+        val pad = ByteArray(payloadLen) { ' '.code.toByte() }
+        out.write(pad)
+        out.write(jpgBytes, insertPos, jpgBytes.size - insertPos)
+        return out.toByteArray()
     }
 
     private fun applyDpiToJpg(jpgBytes: ByteArray, dpi: Int, maxBytes: Long): ByteArray {
@@ -896,51 +1320,55 @@ class MainActivity : AppCompatActivity() {
             exif.saveAttributes()
             val withExif = tmp.readBytes()
             tmp.delete()
-            if (withExif.size <= maxBytes) withExif else patched
+            if (withExif.size <= maxOf(maxBytes, MIN_FILE_BYTES)) withExif else patched
         } catch (_: Exception) {
             patched
         }
     }
 
-    private fun compressToPngBytes(bitmap: Bitmap, maxBytes: Long, allowDownscale: Boolean): ByteArray {
-        var current = bitmap
-        var lastBytes = ByteArray(0)
-        for (step in 0..8) {
-            val baos = ByteArrayOutputStream()
-            current.compress(Bitmap.CompressFormat.PNG, 100, baos)
-            lastBytes = baos.toByteArray()
-            if (lastBytes.size <= maxBytes || !allowDownscale) return lastBytes
-            val nw = (current.width * 0.8f).toInt().coerceAtLeast(60)
-            val nh = (current.height * 0.8f).toInt().coerceAtLeast(60)
-            if (nw == current.width && nh == current.height) break
-            current = Bitmap.createScaledBitmap(current, nw, nh, true)
-        }
-        return lastBytes
-    }
-
     private fun compressToPdfBytes(bitmap: Bitmap, maxBytes: Long, dpi: Int): ByteArray {
+        val safeMax = maxOf(maxBytes, MIN_FILE_BYTES)
         var current = scaleDownIfNeeded(bitmap, 1600)
         val pageW = ((bitmap.width * 72f) / dpi).toInt().coerceIn(200, 1200)
         val pageH = ((pageW.toFloat() * bitmap.height) / bitmap.width).toInt().coerceAtLeast(100)
         var lastBytes = ByteArray(0)
 
         for (step in 0..12) {
-            val doc = PdfDocument()
-            val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, 1).create()
-            val page = doc.startPage(pageInfo)
-            page.canvas.drawBitmap(current, null, Rect(0, 0, pageW, pageH), Paint(Paint.FILTER_BITMAP_FLAG))
-            doc.finishPage(page)
-            val baos = ByteArrayOutputStream()
-            doc.writeTo(baos)
-            doc.close()
-            lastBytes = baos.toByteArray()
-            if (lastBytes.size <= maxBytes) return lastBytes
+            val bytes = buildPdfFromBitmap(current, pageW, pageH)
+            if (bytes.size < MIN_FILE_BYTES && lastBytes.size >= MIN_FILE_BYTES) {
+                return lastBytes
+            }
+            lastBytes = bytes
+            if (lastBytes.size in MIN_FILE_BYTES..safeMax) return lastBytes
+            if (lastBytes.size < MIN_FILE_BYTES) {
+                val upW = (current.width * 1.6f).toInt().coerceAtMost(2400)
+                val upH = (current.height * 1.6f).toInt().coerceAtMost(2400)
+                if (upW > current.width || upH > current.height) {
+                    val larger = Bitmap.createScaledBitmap(current, upW, upH, true)
+                    val upBytes = buildPdfFromBitmap(larger, pageW, pageH)
+                    if (upBytes.size >= MIN_FILE_BYTES) return upBytes
+                    current = larger
+                }
+                break
+            }
             val nw = (current.width * 0.78f).toInt().coerceAtLeast(60)
             val nh = (current.height * 0.78f).toInt().coerceAtLeast(60)
             if (nw == current.width && nh == current.height) break
             current = Bitmap.createScaledBitmap(current, nw, nh, true)
         }
         return lastBytes
+    }
+
+    private fun buildPdfFromBitmap(bmp: Bitmap, pageW: Int, pageH: Int): ByteArray {
+        val doc = PdfDocument()
+        val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, 1).create()
+        val page = doc.startPage(pageInfo)
+        page.canvas.drawBitmap(bmp, null, Rect(0, 0, pageW, pageH), Paint(Paint.FILTER_BITMAP_FLAG))
+        doc.finishPage(page)
+        val baos = ByteArrayOutputStream()
+        doc.writeTo(baos)
+        doc.close()
+        return baos.toByteArray()
     }
 
     private fun decodeScaledBitmapFromUri(uri: Uri, maxDim: Int): Bitmap? {
@@ -1080,6 +1508,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        zoomHandler.removeCallbacks(zoomRepeatRunnable)
         adView?.destroy()
         super.onDestroy()
     }
