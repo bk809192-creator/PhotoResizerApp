@@ -1,1515 +1,692 @@
-package com.photoresizer.app
-
-import android.Manifest
-import android.annotation.SuppressLint
-import android.content.ContentValues
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.Rect
-import android.graphics.Shader
-import android.graphics.drawable.GradientDrawable
-import android.graphics.pdf.PdfDocument
-import android.media.MediaScannerConnection
-import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.os.Environment
-import android.os.Handler
-import android.os.Looper
-import android.provider.MediaStore
-import android.text.Editable
-import android.text.InputType
-import android.text.TextWatcher
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
-import android.widget.EditText
-import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.TextView
-import android.widget.Toast
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.exifinterface.media.ExifInterface
-import com.canhub.cropper.CropImageView
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdSize
-import com.google.android.gms.ads.AdView
-import com.google.android.gms.ads.MobileAds
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.chip.Chip
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileOutputStream
-
-class MainActivity : AppCompatActivity() {
-
-    companion object {
-        private const val MIN_FILE_KB = 11
-        private const val MIN_FILE_BYTES = 11 * 1024L + 256L
-    }
-
-    private lateinit var cropImageView: CropImageView
-    private lateinit var ivLiveRotate: ImageView
-    private lateinit var flNoCropContainer: FrameLayout
-    private lateinit var ivFullPreview: ImageView
-    private lateinit var layoutPlaceholder: LinearLayout
-    private lateinit var layoutAllSizesBar: HorizontalScrollView
-    private lateinit var layoutDimensions: LinearLayout
-    private lateinit var scrollControls: ScrollView
-    private lateinit var progressOverlay: FrameLayout
-
-    private lateinit var tvTitle: TextView
-    private lateinit var tvBtnGallery: TextView
-    private lateinit var tvBtnCamera: TextView
-    private lateinit var tvBtnBgStudio: TextView
-    private lateinit var tvUploadHint: TextView
-    private lateinit var tvZoomVal: TextView
-    private lateinit var tvAngleVal: TextView
-    private lateinit var tvDpiLabel: TextView
-    private lateinit var tvTargetKbLabel: TextView
-    private lateinit var tvProgressMsg: TextView
-    private lateinit var seekRotate: SeekBar
-
-    private lateinit var btnLangToggle: MaterialButton
-    private lateinit var btnModeNoCrop: MaterialButton
-    private lateinit var btnModeFree: MaterialButton
-    private lateinit var btnModeAllSizes: MaterialButton
-    private lateinit var btnPickGalleryEmpty: MaterialButton
-    private lateinit var btnCaptureCameraEmpty: MaterialButton
-    private lateinit var btnSaveJpg: TextView
-    private lateinit var btnSavePdf: TextView
-
-    private lateinit var chipCustom: Chip
-    private lateinit var chipMobile: Chip
-    private lateinit var chipTablet: Chip
-    private lateinit var chipDesktop: Chip
-    private lateinit var chipPassport: Chip
-    private lateinit var chipSignature: Chip
-
-    private lateinit var etWidth: EditText
-    private lateinit var etHeight: EditText
-    private lateinit var etDpi: EditText
-    private lateinit var etTargetKb: EditText
-
-    private var adView: AdView? = null
-
-    private var originalUprightBitmap: Bitmap? = null
-    private var rawSourceBitmap: Bitmap? = null
-    private var rotatedBitmap: Bitmap? = null
-    private var fgRemovedBitmap: Bitmap? = null
-    private var bgPreviewImageView: ImageView? = null
-    private var bgEditedBitmap: Bitmap? = null
-
-    private var currentAngle = 0f
-    private var currentZoom = 1.0f
-    private var panX = 0f
-    private var panY = 0f
-    private var cropMode = 1 // 0 = No Crop, 1 = Free Crop, 2 = All Sizes
-
-    private var lang1Code = "en"
-    private var lang2Code = "hi"
-
-    private var cameraImageUri: Uri? = null
-    private var pendingSaveFormat: String? = null
-
-    private val zoomHandler = Handler(Looper.getMainLooper())
-    private var zoomDelta = 0f
-    private val zoomRepeatRunnable = object : Runnable {
-        override fun run() {
-            if (zoomDelta != 0f) {
-                stepZoom(zoomDelta)
-                zoomHandler.postDelayed(this, 45)
-            }
-        }
-    }
-
-    private val prefs by lazy { getSharedPreferences("resizer_prefs", MODE_PRIVATE) }
-
-    private val allLangs = listOf(LangItem("en", "English")) + AppLangs.secondaryList
-
-    private val pickMediaLauncher =
-        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null) loadSelectedPhoto(uri)
-        }
-
-    private val pickBgPhotoLauncher =
-        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null) applyCustomPhotoBackground(uri)
-        }
-
-    private val takePictureLauncher =
-        registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-            val uri = cameraImageUri
-            if (success && uri != null) loadSelectedPhoto(uri)
-        }
-
-    private val requestStoragePermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val fmt = pendingSaveFormat
-            pendingSaveFormat = null
-            if (granted && fmt != null) {
-                startResizeAndSave(fmt)
-            } else if (!granted) {
-                Toast.makeText(this, dualSlash(textFor(lang1Code, "permNeed"), textFor(lang2Code, "permNeed")), Toast.LENGTH_SHORT).show()
-            }
-        }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContentView(R.layout.activity_main)
-
-        val rootView = findViewById<View>(R.id.main)
-        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
-            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(sysBars.left, sysBars.top, sysBars.right, maxOf(sysBars.bottom, ime.bottom))
-            insets
-        }
-
-        lang1Code = prefs.getString("lang1", "en") ?: "en"
-        lang2Code = prefs.getString("lang2", "hi") ?: "hi"
-
-        bindViews()
-        setupBannerAd()
-        setupListeners()
-        setupKeyboardScrollHelper()
-        applyDualLanguage()
-    }
-
-    private fun bindViews() {
-        cropImageView = findViewById(R.id.cropImageView)
-        cropImageView.guidelines = CropImageView.Guidelines.ON
-        ivLiveRotate = findViewById(R.id.ivLiveRotate)
-
-        flNoCropContainer = findViewById(R.id.flNoCropContainer)
-        ivFullPreview = findViewById(R.id.ivFullPreview)
-        layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
-        layoutAllSizesBar = findViewById(R.id.layoutAllSizesBar)
-        layoutDimensions = findViewById(R.id.layoutDimensions)
-        scrollControls = findViewById(R.id.scrollControls)
-        progressOverlay = findViewById(R.id.progressOverlay)
-
-        tvTitle = findViewById(R.id.tvTitle)
-        tvBtnGallery = findViewById(R.id.tvBtnGallery)
-        tvBtnCamera = findViewById(R.id.tvBtnCamera)
-        tvBtnBgStudio = findViewById(R.id.tvBtnBgStudio)
-        tvUploadHint = findViewById(R.id.tvUploadHint)
-        tvZoomVal = findViewById(R.id.tvZoomVal)
-        tvAngleVal = findViewById(R.id.tvAngleVal)
-        tvDpiLabel = findViewById(R.id.tvDpiLabel)
-        tvTargetKbLabel = findViewById(R.id.tvTargetKbLabel)
-        tvProgressMsg = findViewById(R.id.tvProgressMsg)
-        seekRotate = findViewById(R.id.seekRotate)
-
-        btnLangToggle = findViewById(R.id.btnLangToggle)
-        btnModeNoCrop = findViewById(R.id.btnModeNoCrop)
-        btnModeFree = findViewById(R.id.btnModeFree)
-        btnModeAllSizes = findViewById(R.id.btnModeAllSizes)
-        btnPickGalleryEmpty = findViewById(R.id.btnPickGalleryEmpty)
-        btnCaptureCameraEmpty = findViewById(R.id.btnCaptureCameraEmpty)
-        btnSaveJpg = findViewById(R.id.btnSaveJpg)
-        btnSavePdf = findViewById(R.id.btnSavePdf)
-
-        chipCustom = findViewById(R.id.chipCustom)
-        chipMobile = findViewById(R.id.chipMobile)
-        chipTablet = findViewById(R.id.chipTablet)
-        chipDesktop = findViewById(R.id.chipDesktop)
-        chipPassport = findViewById(R.id.chipPassport)
-        chipSignature = findViewById(R.id.chipSignature)
-
-        etWidth = findViewById(R.id.etWidth)
-        etHeight = findViewById(R.id.etHeight)
-        etDpi = findViewById(R.id.etDpi)
-        etTargetKb = findViewById(R.id.etTargetKb)
-    }
-
-    private fun setupBannerAd() {
-        try {
-            MobileAds.initialize(this) {}
-            val adContainer = findViewById<FrameLayout>(R.id.adContainer)
-            val view = AdView(this)
-            view.setAdSize(AdSize.BANNER)
-            view.adUnitId = "ca-app-pub-3940256099942544/6300978111"
-            adContainer.addView(view)
-            view.loadAd(AdRequest.Builder().build())
-            adView = view
-        } catch (_: Exception) {
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupListeners() {
-        findViewById<View>(R.id.btnGallery).setOnClickListener { openGallery() }
-        btnPickGalleryEmpty.setOnClickListener { openGallery() }
-        findViewById<View>(R.id.btnCamera).setOnClickListener { openCamera() }
-        btnCaptureCameraEmpty.setOnClickListener { openCamera() }
-        findViewById<View>(R.id.btnBgStudio).setOnClickListener { runBackgroundRemover() }
-
-        btnLangToggle.setOnClickListener { showDualLanguageDialog() }
-        findViewById<View>(R.id.btnLangPick).setOnClickListener { showDualLanguageDialog() }
-
-        setupHoldZoomButton(findViewById(R.id.btnZoomIn), +0.01f)
-        setupHoldZoomButton(findViewById(R.id.btnZoomOut), -0.01f)
-
-        tvZoomVal.setOnClickListener { showCustomZoomDialog() }
-
-        var lastTouchX = 0f
-        var lastTouchY = 0f
-        ivFullPreview.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastTouchX = event.rawX
-                    lastTouchY = event.rawY
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    panX += event.rawX - lastTouchX
-                    panY += event.rawY - lastTouchY
-                    lastTouchX = event.rawX
-                    lastTouchY = event.rawY
-                    ivFullPreview.translationX = panX
-                    ivFullPreview.translationY = panY
-                }
-            }
-            true
-        }
-
-        seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                val angle = progress - 180
-                tvAngleVal.text = "${angle}°"
-                if (fromUser && rawSourceBitmap != null) {
-                    val delta = angle - currentAngle
-                    if (cropMode == 0) {
-                        ivFullPreview.rotation = delta
-                    } else {
-                        cropImageView.visibility = View.INVISIBLE
-                        ivLiveRotate.visibility = View.VISIBLE
-                        ivLiveRotate.setImageBitmap(rotatedBitmap ?: rawSourceBitmap)
-                        ivLiveRotate.rotation = delta
-                        ivLiveRotate.scaleX = currentZoom
-                        ivLiveRotate.scaleY = currentZoom
-                    }
-                }
-            }
-
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-
-            override fun onStopTrackingTouch(sb: SeekBar?) {
-                val targetAngle = (sb?.progress ?: 180) - 180
-                applyRotationAngle(targetAngle.toFloat())
-            }
-        })
-
-        findViewById<View>(R.id.btnRotate90).setOnClickListener {
-            if (rawSourceBitmap == null) {
-                Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            var next = currentAngle + 90f
-            if (next > 180f) next -= 360f
-            seekRotate.progress = (next + 180).toInt().coerceIn(0, 360)
-            applyRotationAngle(next)
-        }
-
-        findViewById<MaterialButtonToggleGroup>(R.id.toggleCropMode)
-            .addOnButtonCheckedListener { _, checkedId, isChecked ->
-                if (!isChecked) return@addOnButtonCheckedListener
-                cropMode = when (checkedId) {
-                    R.id.btnModeNoCrop -> 0
-                    R.id.btnModeAllSizes -> 2
-                    else -> 1
-                }
-                updateModeVisibility()
-            }
-
-        chipCustom.setOnClickListener { selectPreset(0, 0) }
-        chipMobile.setOnClickListener { selectPreset(1080, 1920) }
-        chipTablet.setOnClickListener { selectPreset(1536, 2048) }
-        chipDesktop.setOnClickListener { selectPreset(1920, 1080) }
-        chipPassport.setOnClickListener {
-            etDpi.setText("300")
-            selectPreset(413, 531)
-        }
-        chipSignature.setOnClickListener { selectPreset(300, 100) }
-
-        val dimWatcher = object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                if (cropMode == 2) applyCropperAspectRatio()
-            }
-        }
-        etWidth.addTextChangedListener(dimWatcher)
-        etHeight.addTextChangedListener(dimWatcher)
-
-        findViewById<Chip>(R.id.chip20kb).setOnClickListener { etTargetKb.setText("20") }
-        findViewById<Chip>(R.id.chip50kb).setOnClickListener { etTargetKb.setText("50") }
-        findViewById<Chip>(R.id.chip100kb).setOnClickListener { etTargetKb.setText("100") }
-        findViewById<Chip>(R.id.chip200kb).setOnClickListener { etTargetKb.setText("200") }
-
-        btnSaveJpg.setOnClickListener { checkAndSave("JPG") }
-        btnSavePdf.setOnClickListener { checkAndSave("PDF") }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupHoldZoomButton(btn: View, delta: Float) {
-        btn.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    if (rawSourceBitmap != null) {
-                        stepZoom(delta)
-                        zoomDelta = delta
-                        zoomHandler.removeCallbacks(zoomRepeatRunnable)
-                        zoomHandler.postDelayed(zoomRepeatRunnable, 350)
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    zoomDelta = 0f
-                    zoomHandler.removeCallbacks(zoomRepeatRunnable)
-                }
-            }
-            true
-        }
-    }
-
-    private fun stepZoom(delta: Float) {
-        val nextPct = ((currentZoom * 100f).toInt() + (delta * 100f).toInt()).coerceIn(1, 500)
-        currentZoom = nextPct / 100f
-        applyPreviewZoom()
-    }
-
-    private fun showCustomZoomDialog() {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(((currentZoom * 100).toInt()).toString())
-            hint = "1 - 500 (%)"
-        }
-        AlertDialog.Builder(this)
-            .setTitle(dualSlash(toBoldSerif("Zoom %"), "ज़ूम % (1-500)"))
-            .setView(input)
-            .setPositiveButton(dualSlash(textFor(lang1Code, "apply"), textFor(lang2Code, "apply"))) { _, _ ->
-                val v = (input.text.toString().toIntOrNull() ?: 100).coerceIn(1, 500)
-                currentZoom = v / 100f
-                applyPreviewZoom()
-            }
-            .setNeutralButton(toBoldSerif("100%")) { _, _ ->
-                currentZoom = 1.0f
-                panX = 0f
-                panY = 0f
-                applyPreviewZoom()
-            }
-            .setNegativeButton(dualSlash(textFor(lang1Code, "cancel"), textFor(lang2Code, "cancel")), null)
-            .show()
-    }
-
-    private fun setupKeyboardScrollHelper() {
-        val inputs = listOf(etWidth, etHeight, etDpi, etTargetKb)
-        for (et in inputs) {
-            et.setOnFocusChangeListener { v, hasFocus ->
-                if (hasFocus) {
-                    scrollControls.postDelayed({
-                        scrollControls.smoothScrollTo(0, v.bottom)
-                    }, 180)
-                }
-            }
-        }
-    }
-
-    private fun toBoldSerif(input: String): String {
-        val sb = StringBuilder(input.length * 2)
-        for (ch in input) {
-            when (ch) {
-                in 'A'..'Z' -> sb.append(Character.toChars(0x1D400 + (ch - 'A')))
-                in 'a'..'z' -> sb.append(Character.toChars(0x1D41A + (ch - 'a')))
-                in '0'..'9' -> sb.append(Character.toChars(0x1D7CE + (ch - '0')))
-                else -> sb.append(ch)
-            }
-        }
-        return sb.toString()
-    }
-
-    private fun stylePart(code: String, text: String): String =
-        if (code == "en") toBoldSerif(text) else text
-
-    private fun dualLine(t1: String, t2: String): String {
-        val s1 = stylePart(lang1Code, t1)
-        val s2 = stylePart(lang2Code, t2)
-        return if (lang1Code == lang2Code || s1 == s2) s1 else "$s1\n$s2"
-    }
-
-    private fun dualSlash(t1: String, t2: String): String {
-        val s1 = stylePart(lang1Code, t1)
-        val s2 = stylePart(lang2Code, t2)
-        return if (lang1Code == lang2Code || s1 == s2) s1 else "$s1 / $s2"
-    }
-
-    private fun textFor(code: String, key: String): String {
-        return when (key) {
-            "photoUpload" -> when (code) {
-                "hi" -> "फोटो अपलोड"
-                "bn" -> "ফটো আপলোড"
-                "mr" -> "फोटो अपलोड"
-                "te" -> "ఫోటో అప్‌లోడ్"
-                "ta" -> "புகைப்படம் பதிவேற்று"
-                "gu" -> "ફોટો અપલોડ"
-                "kn" -> "ಫೋಟೋ ಅಪ್‌ಲೋಡ್"
-                "ml" -> "ഫോട്ടോ അപ്‌ലോഡ്"
-                "pa" -> "ਫੋਟੋ ਅੱਪਲੋਡ"
-                "or" -> "ଫଟୋ ଅପଲୋଡ୍"
-                "ur" -> "فوٹو اپ لوڈ"
-                "es" -> "Subir Foto"
-                "ar" -> "رفع صورة"
-                "fr" -> "Photo Upload"
-                else -> "Photo Upload"
-            }
-            "bgRemove" -> when (code) {
-                "hi" -> "बैकग्राउंड रिमूव"
-                "bn" -> "ব্যাকগ্রাউন্ড রিমুভ"
-                "mr" -> "बॅकग्राउंड रिमूव्ह"
-                "te" -> "బ్యాక్‌గ్రౌండ్ తొలగించు"
-                "ta" -> "பின்னணி நீக்கு"
-                "gu" -> "બેકગ્રાઉન્ડ રિમૂવ"
-                "kn" -> "ಹಿನ್ನೆಲೆ ತೆಗೆ"
-                "ml" -> "പശ്ചാത്തലം നീക്കുക"
-                "pa" -> "ਬੈਕਗ੍ਰਾਊਂਡ ਹਟਾਓ"
-                "or" -> "ବ୍ୟାକଗ୍ରାଉଣ୍ଡ ହଟାନ୍ତୁ"
-                "ur" -> "بیک گراؤنڈ ہٹائیں"
-                "es" -> "Quitar Fondo"
-                "ar" -> "إزالة الخلفية"
-                "fr" -> "Supprimer Fond"
-                else -> "Background Remove"
-            }
-            "width" -> when (code) {
-                "hi", "mr" -> "चौड़ाई (px)"
-                "bn" -> "প্রস্থ (px)"
-                "gu" -> "પહોળાઈ (px)"
-                "pa" -> "ਚੌੜਾਈ (px)"
-                "es" -> "Ancho (px)"
-                else -> "Width (px)"
-            }
-            "height" -> when (code) {
-                "hi", "mr" -> "लंबाई (px)"
-                "bn" -> "উচ্চতা (px)"
-                "gu" -> "ઊંચાઈ (px)"
-                "pa" -> "ਲੰਬਾਈ (px)"
-                "es" -> "Alto (px)"
-                else -> "Height (px)"
-            }
-            "dpi" -> when (code) {
-                "hi", "mr" -> "डीपीआई"
-                else -> "DPI"
-            }
-            "kb" -> when (code) {
-                "hi" -> "साइज़ KB"
-                "mr" -> "साईझ KB"
-                "bn" -> "সাইজ KB"
-                "gu" -> "સાઈઝ KB"
-                "pa" -> "ਸਾਈਜ਼ KB"
-                else -> "Target KB"
-            }
-            "passport" -> when (code) {
-                "hi", "mr" -> "पासपोर्ट"
-                "bn" -> "পাসপোর্ট"
-                "gu" -> "પાસપોર્ટ"
-                "pa" -> "ਪਾਸਪੋਰਟ"
-                else -> "Passport"
-            }
-            "sign" -> when (code) {
-                "hi" -> "हस्ताक्षर"
-                "mr" -> "सही"
-                "bn" -> "স্বাক্ষর"
-                "gu" -> "સહી"
-                "pa" -> "ਦਸਤਖਤ"
-                else -> "Sign"
-            }
-            "custom" -> when (code) {
-                "hi" -> "कस्टम"
-                "mr" -> "कस्टम"
-                "bn" -> "কাস্টম"
-                "gu" -> "કસ્ટમ"
-                "pa" -> "ਕਸਟਮ"
-                else -> "Custom"
-            }
-            "apply" -> when (code) {
-                "hi" -> "लागू करें"
-                "mr" -> "लागू करा"
-                "bn" -> "প্রয়োগ করুন"
-                "gu" -> "લાગુ કરો"
-                "pa" -> "ਲਾਗੂ ਕਰੋ"
-                "es" -> "Aplicar"
-                else -> "Apply"
-            }
-            "cancel" -> when (code) {
-                "hi" -> "रद्द करें"
-                "mr" -> "रद्द करा"
-                "bn" -> "বাতিল"
-                "gu" -> "રદ કરો"
-                "pa" -> "ਰੱਦ ਕਰੋ"
-                "es" -> "Cancelar"
-                else -> "Cancel"
-            }
-            "galleryBg" -> when (code) {
-                "hi" -> "गैलरी से बैकग्राउंड चुनें"
-                "mr" -> "गॅलरीतून बॅकग्राउंड निवडा"
-                "es" -> "Fondo de Galería"
-                else -> "Gallery Background"
-            }
-            "permNeed" -> when (code) {
-                "hi" -> "सेव करने के लिए स्टोरेज अनुमति दें"
-                else -> "Storage permission needed"
-            }
-            else -> ""
-        }
-    }
-
-    private fun applyDualLanguage() {
-        val s1 = AppLangs.get(lang1Code)
-        val s2 = AppLangs.get(lang2Code)
-
-        btnLangToggle.text = toBoldSerif(lang1Code.uppercase()) + " + " + toBoldSerif(lang2Code.uppercase())
-
-        tvTitle.text = dualSlash(s1.appTitle, s2.appTitle)
-        tvBtnGallery.text = dualLine(s1.gallery, s2.gallery)
-        tvBtnCamera.text = dualLine(s1.camera, s2.camera)
-        tvBtnBgStudio.text = dualLine(textFor(lang1Code, "bgRemove"), textFor(lang2Code, "bgRemove"))
-
-        tvUploadHint.text = dualLine(textFor(lang1Code, "photoUpload"), textFor(lang2Code, "photoUpload"))
-        btnPickGalleryEmpty.text = dualLine(s1.gallery, s2.gallery)
-        btnCaptureCameraEmpty.text = dualLine(s1.camera, s2.camera)
-
-        btnModeNoCrop.text = dualLine(s1.noCrop, s2.noCrop)
-        btnModeFree.text = dualLine(s1.freeCrop, s2.freeCrop)
-        btnModeAllSizes.text = dualLine(s1.allSizes, s2.allSizes)
-
-        chipCustom.text = dualSlash(textFor(lang1Code, "custom"), textFor(lang2Code, "custom"))
-        chipMobile.text = dualSlash(s1.presetMobile, s2.presetMobile)
-        chipTablet.text = dualSlash(s1.presetTablet, s2.presetTablet)
-        chipDesktop.text = dualSlash(s1.presetDesktop, s2.presetDesktop)
-        chipPassport.text = dualSlash(textFor(lang1Code, "passport"), textFor(lang2Code, "passport"))
-        chipSignature.text = dualSlash(textFor(lang1Code, "sign"), textFor(lang2Code, "sign"))
-
-        etWidth.hint = dualSlash(textFor(lang1Code, "width"), textFor(lang2Code, "width"))
-        etHeight.hint = dualSlash(textFor(lang1Code, "height"), textFor(lang2Code, "height"))
-        tvDpiLabel.text = dualLine(textFor(lang1Code, "dpi"), textFor(lang2Code, "dpi"))
-        tvTargetKbLabel.text = dualLine(textFor(lang1Code, "kb"), textFor(lang2Code, "kb"))
-
-        btnSaveJpg.text = dualLine(s1.saveJpg, s2.saveJpg)
-        btnSavePdf.text = dualLine(s1.savePdf, s2.savePdf)
-    }
-
-    private fun showDualLanguageDialog() {
-        val lang1Name = allLangs.firstOrNull { it.code == lang1Code }?.name ?: "English"
-        val lang2Name = allLangs.firstOrNull { it.code == lang2Code }?.name ?: "हिन्दी (Hindi)"
-
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 28, 48, 12)
-        }
-        val b1 = MaterialButton(this).apply {
-            text = "1st Language: $lang1Name"
-            setOnClickListener {
-                pickSingleLanguage(isFirst = true) { dialog ->
-                    dialog.dismiss()
-                    showDualLanguageDialog()
-                }
-            }
-        }
-        val b2 = MaterialButton(this).apply {
-            text = "2nd Language: $lang2Name"
-            setOnClickListener {
-                pickSingleLanguage(isFirst = false) { dialog ->
-                    dialog.dismiss()
-                    showDualLanguageDialog()
-                }
-            }
-        }
-        layout.addView(b1)
-        layout.addView(b2)
-
-        AlertDialog.Builder(this)
-            .setTitle(dualSlash(toBoldSerif("Choose 2 Languages"), "2 भाषाएं चुनें"))
-            .setView(layout)
-            .setPositiveButton("OK", null)
-            .show()
-    }
-
-    private fun pickSingleLanguage(isFirst: Boolean, onDone: (AlertDialog) -> Unit) {
-        val names = allLangs.map { it.name }.toTypedArray()
-        val currentCode = if (isFirst) lang1Code else lang2Code
-        val idx = allLangs.indexOfFirst { it.code == currentCode }.coerceAtLeast(0)
-        var dialogRef: AlertDialog? = null
-        dialogRef = AlertDialog.Builder(this)
-            .setTitle(if (isFirst) "Select 1st Language" else "Select 2nd Language")
-            .setSingleChoiceItems(names, idx) { _, which ->
-                val chosen = allLangs[which].code
-                if (isFirst) {
-                    lang1Code = chosen
-                    prefs.edit().putString("lang1", chosen).apply()
-                } else {
-                    lang2Code = chosen
-                    prefs.edit().putString("lang2", chosen).apply()
-                }
-                applyDualLanguage()
-                dialogRef?.let { onDone(it) }
-            }
-            .setNegativeButton("Cancel", null)
-            .create()
-        dialogRef.show()
-    }
-
-    private fun selectPreset(w: Int, h: Int) {
-        if (w > 0 && h > 0) {
-            etWidth.setText(w.toString())
-            etHeight.setText(h.toString())
-        }
-        applyCropperAspectRatio()
-    }
-
-    private fun updateModeVisibility() {
-        val hasPhoto = rawSourceBitmap != null
-        layoutAllSizesBar.visibility = if (cropMode == 2) View.VISIBLE else View.GONE
-        layoutDimensions.visibility = if (cropMode == 2 || cropMode == 0) View.VISIBLE else View.GONE
-        ivLiveRotate.visibility = View.GONE
-
-        if (!hasPhoto) {
-            layoutPlaceholder.visibility = View.VISIBLE
-            cropImageView.visibility = View.GONE
-            flNoCropContainer.visibility = View.GONE
-            return
-        }
-
-        layoutPlaceholder.visibility = View.GONE
-        if (cropMode == 0) {
-            cropImageView.visibility = View.GONE
-            flNoCropContainer.visibility = View.VISIBLE
-        } else {
-            flNoCropContainer.visibility = View.GONE
-            cropImageView.visibility = View.VISIBLE
-            if (cropMode == 1) {
-                cropImageView.setFixedAspectRatio(false)
-            } else {
-                applyCropperAspectRatio()
-            }
-        }
-        applyPreviewZoom()
-    }
-
-    private fun applyPreviewZoom() {
-        val pct = (currentZoom * 100).toInt().coerceIn(1, 500)
-        tvZoomVal.text = "${pct}%"
-        if (cropMode == 0) {
-            ivFullPreview.scaleX = currentZoom
-            ivFullPreview.scaleY = currentZoom
-            ivFullPreview.translationX = panX
-            ivFullPreview.translationY = panY
-        } else {
-            cropImageView.scaleX = currentZoom
-            cropImageView.scaleY = currentZoom
-        }
-    }
-
-    private fun applyCropperAspectRatio() {
-        val w = etWidth.text.toString().toIntOrNull() ?: 0
-        val h = etHeight.text.toString().toIntOrNull() ?: 0
-        if (w > 0 && h > 0) {
-            cropImageView.setAspectRatio(w.coerceAtMost(10000), h.coerceAtMost(10000))
-        }
-    }
-
-    private fun openGallery() {
-        pickMediaLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    }
-
-    private fun openCamera() {
-        try {
-            val photoFile = File(cacheDir, "cam_${System.currentTimeMillis()}.jpg")
-            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", photoFile)
-            cameraImageUri = uri
-            takePictureLauncher.launch(uri)
-        } catch (e: Exception) {
-            Toast.makeText(this, "Camera error: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun loadSelectedPhoto(uri: Uri) {
-        tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
-        progressOverlay.visibility = View.VISIBLE
-        Thread {
-            val bmp = decodeScaledBitmapFromUri(uri, 2200)
-            runOnUiThread {
-                progressOverlay.visibility = View.GONE
-                if (bmp == null) {
-                    Toast.makeText(this, "Could not load photo", Toast.LENGTH_SHORT).show()
-                    return@runOnUiThread
-                }
-                originalUprightBitmap = bmp
-                rawSourceBitmap = bmp
-                rotatedBitmap = bmp
-                currentAngle = 0f
-                currentZoom = 1.0f
-                panX = 0f
-                panY = 0f
-                seekRotate.progress = 180
-                tvAngleVal.text = "0°"
-                if (cropMode == 0) {
-                    etWidth.setText(bmp.width.toString())
-                    etHeight.setText(bmp.height.toString())
-                }
-                refreshImageViews(bmp)
-                updateModeVisibility()
-            }
-        }.start()
-    }
-
-    private fun refreshImageViews(bmp: Bitmap) {
-        ivLiveRotate.visibility = View.GONE
-        ivLiveRotate.rotation = 0f
-        ivFullPreview.rotation = 0f
-        cropImageView.rotation = 0f
-        ivFullPreview.setImageBitmap(bmp)
-        cropImageView.setImageBitmap(bmp)
-        if (cropMode != 0) cropImageView.visibility = View.VISIBLE
-    }
-
-    private fun applyRotationAngle(angle: Float) {
-        val src = rawSourceBitmap ?: return
-        currentAngle = angle
-        tvAngleVal.text = "${angle.toInt()}°"
-        if (angle == 0f) {
-            rotatedBitmap = src
-            refreshImageViews(src)
-            return
-        }
-        Thread {
-            val matrix = Matrix().apply { postRotate(angle) }
-            val rotated = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
-            runOnUiThread {
-                rotatedBitmap = rotated
-                refreshImageViews(rotated)
-            }
-        }.start()
-    }
-
-    private fun runBackgroundRemover() {
-        val src = originalUprightBitmap ?: rawSourceBitmap
-        if (src == null) {
-            Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
-            return
-        }
-        tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).removingBg, AppLangs.get(lang2Code).removingBg)
-        progressOverlay.visibility = View.VISIBLE
-
-        val inputBmp = scaleDownIfNeeded(src, 1600)
-        val options = SubjectSegmenterOptions.Builder()
-            .enableForegroundConfidenceMask()
-            .enableForegroundBitmap()
-            .build()
-        val segmenter = SubjectSegmentation.getClient(options)
-        val inputImage = InputImage.fromBitmap(inputBmp, 0)
-
-        segmenter.process(inputImage)
-            .addOnSuccessListener { result ->
-                Thread {
-                    val refinedFg = buildRefinedForeground(inputBmp, result.foregroundConfidenceMask)
-                        ?: result.foregroundBitmap
-                    runOnUiThread {
-                        progressOverlay.visibility = View.GONE
-                        if (refinedFg == null) {
-                            Toast.makeText(this, "Subject not found", Toast.LENGTH_SHORT).show()
-                            return@runOnUiThread
-                        }
-                        fgRemovedBitmap = refinedFg
-                        bgEditedBitmap = refinedFg
-                        showVisualColorBgDialog(refinedFg)
-                    }
-                }.start()
-            }
-            .addOnFailureListener { e ->
-                progressOverlay.visibility = View.GONE
-                Toast.makeText(this, "Background Remove error: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-    }
-
-    private fun buildRefinedForeground(src: Bitmap, mask: java.nio.FloatBuffer?): Bitmap? {
-        if (mask == null) return null
-        return try {
-            val w = src.width
-            val h = src.height
-            val total = w * h
-            val pixels = IntArray(total)
-            src.getPixels(pixels, 0, w, 0, 0, w, h)
-            mask.rewind()
-            for (i in 0 until total) {
-                val conf = mask.get()
-                val alpha = when {
-                    conf >= 0.45f -> 255
-                    conf <= 0.16f -> 0
-                    else -> (((conf - 0.16f) / 0.29f) * 255f).toInt().coerceIn(0, 255)
-                }
-                pixels[i] = (alpha shl 24) or (pixels[i] and 0x00FFFFFF)
-            }
-            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            out.setPixels(pixels, 0, w, 0, 0, w, h)
-            out
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun createCheckerboardBitmap(): Bitmap {
-        val tile = 24
-        val bmp = Bitmap.createBitmap(tile * 2, tile * 2, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val light = Paint().apply { color = Color.parseColor("#F1F5F9") }
-        val dark = Paint().apply { color = Color.parseColor("#CBD5E1") }
-        c.drawRect(0f, 0f, tile.toFloat(), tile.toFloat(), light)
-        c.drawRect(tile.toFloat(), 0f, (tile * 2).toFloat(), tile.toFloat(), dark)
-        c.drawRect(0f, tile.toFloat(), tile.toFloat(), (tile * 2).toFloat(), dark)
-        c.drawRect(tile.toFloat(), tile.toFloat(), (tile * 2).toFloat(), (tile * 2).toFloat(), light)
-        return bmp
-    }
-
-    private fun showVisualColorBgDialog(fg: Bitmap) {
-        val dp = resources.displayMetrics.density
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
-        }
-
-        val previewFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (220 * dp).toInt())
-        }
-        val checkerView = View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-            background = object : android.graphics.drawable.Drawable() {
-                val p = Paint().apply {
-                    shader = BitmapShader(createCheckerboardBitmap(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-                }
-                override fun draw(canvas: Canvas) { canvas.drawRect(bounds, p) }
-                override fun setAlpha(alpha: Int) {}
-                override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
-                @Deprecated("Deprecated")
-                override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
-            }
-        }
-        val preview = ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setImageBitmap(fg)
-        }
-        bgPreviewImageView = preview
-        previewFrame.addView(checkerView)
-        previewFrame.addView(preview)
-        root.addView(previewFrame)
-
-        val row1 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, (12 * dp).toInt(), 0, (6 * dp).toInt())
-        }
-
-        val solids = listOf(
-            null,
-            Color.WHITE,
-            Color.parseColor("#1D4ED8"),
-            Color.parseColor("#38BDF8"),
-            Color.parseColor("#DC2626"),
-            Color.parseColor("#111827")
-        )
-        for (colorVal in solids) {
-            val box = makeColorBox(dp, colorVal, null, null, isTransparent = (colorVal == null))
-            box.setOnClickListener {
-                val bmp = if (colorVal == null) fg else compositeSolid(fg, colorVal)
-                bgEditedBitmap = bmp
-                preview.setImageBitmap(bmp)
-            }
-            row1.addView(box)
-        }
-        root.addView(row1)
-
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, (4 * dp).toInt(), 0, (10 * dp).toInt())
-        }
-
-        val extraSolids = listOf(
-            Color.parseColor("#10B981"),
-            Color.parseColor("#FACC15"),
-            Color.parseColor("#E2E8F0")
-        )
-        for (cVal in extraSolids) {
-            val box = makeColorBox(dp, cVal, null, null, false)
-            box.setOnClickListener {
-                val bmp = compositeSolid(fg, cVal)
-                bgEditedBitmap = bmp
-                preview.setImageBitmap(bmp)
-            }
-            row2.addView(box)
-        }
-
-        val gradients = listOf(
-            Pair(Color.parseColor("#FF7E5F"), Color.parseColor("#FEB47B")),
-            Pair(Color.parseColor("#2193B0"), Color.parseColor("#6DD5ED")),
-            Pair(Color.parseColor("#6A11CB"), Color.parseColor("#2575FC"))
-        )
-        for (grad in gradients) {
-            val box = makeColorBox(dp, null, grad.first, grad.second, false)
-            box.setOnClickListener {
-                val bmp = compositeGradient(fg, grad.first, grad.second)
-                bgEditedBitmap = bmp
-                preview.setImageBitmap(bmp)
-            }
-            row2.addView(box)
-        }
-        root.addView(row2)
-
-        val galleryBtn = MaterialButton(this).apply {
-            text = dualSlash(textFor(lang1Code, "galleryBg"), textFor(lang2Code, "galleryBg"))
-            setOnClickListener {
-                pickBgPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-        }
-        root.addView(galleryBtn)
-
-        AlertDialog.Builder(this)
-            .setTitle(dualSlash(textFor(lang1Code, "bgRemove"), textFor(lang2Code, "bgRemove")))
-            .setView(root)
-            .setPositiveButton(dualSlash(textFor(lang1Code, "apply"), textFor(lang2Code, "apply"))) { _, _ ->
-                bgEditedBitmap?.let { applyNewBgToEditor(it) }
-            }
-            .setNegativeButton(dualSlash(textFor(lang1Code, "cancel"), textFor(lang2Code, "cancel")), null)
-            .show()
-    }
-
-    private fun makeColorBox(
-        dp: Float,
-        solidColor: Int?,
-        gradStart: Int?,
-        gradEnd: Int?,
-        isTransparent: Boolean
-    ): View {
-        val size = (44 * dp).toInt()
-        val margin = (4 * dp).toInt()
-        val drawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 10 * dp
-            setStroke((2 * dp).toInt(), Color.parseColor("#94A3B8"))
-            when {
-                isTransparent -> setColor(Color.TRANSPARENT)
-                solidColor != null -> setColor(solidColor)
-                gradStart != null && gradEnd != null -> {
-                    colors = intArrayOf(gradStart, gradEnd)
-                    orientation = GradientDrawable.Orientation.TL_BR
-                }
-            }
-        }
-        return TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                setMargins(margin, 0, margin, 0)
-            }
-            background = drawable
-            gravity = Gravity.CENTER
-            if (isTransparent) {
-                text = "✕"
-                textSize = 16f
-                setTextColor(Color.parseColor("#64748B"))
-            }
-        }
-    }
-
-    private fun applyCustomPhotoBackground(uri: Uri) {
-        val fg = fgRemovedBitmap ?: return
-        Thread {
-            val bgBmp = decodeScaledBitmapFromUri(uri, 1600)
-            if (bgBmp != null) {
-                val out = Bitmap.createBitmap(fg.width, fg.height, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(out)
-                val srcRect = Rect(0, 0, bgBmp.width, bgBmp.height)
-                val dstRect = Rect(0, 0, fg.width, fg.height)
-                canvas.drawBitmap(bgBmp, srcRect, dstRect, Paint(Paint.FILTER_BITMAP_FLAG))
-                canvas.drawBitmap(fg, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-                runOnUiThread {
-                    bgEditedBitmap = out
-                    bgPreviewImageView?.setImageBitmap(out)
-                }
-            }
-        }.start()
-    }
-
-    private fun applyNewBgToEditor(bmp: Bitmap) {
-        originalUprightBitmap = bmp
-        rawSourceBitmap = bmp
-        if (currentAngle == 0f) {
-            rotatedBitmap = bmp
-            refreshImageViews(bmp)
-        } else {
-            applyRotationAngle(currentAngle)
-        }
-    }
-
-    private fun compositeSolid(fg: Bitmap, color: Int): Bitmap {
-        val out = Bitmap.createBitmap(fg.width, fg.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawColor(color)
-        canvas.drawBitmap(fg, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-        return out
-    }
-
-    private fun compositeGradient(fg: Bitmap, startColor: Int, endColor: Int): Bitmap {
-        val out = Bitmap.createBitmap(fg.width, fg.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint().apply {
-            shader = LinearGradient(0f, 0f, fg.width.toFloat(), fg.height.toFloat(), startColor, endColor, Shader.TileMode.CLAMP)
-        }
-        canvas.drawRect(0f, 0f, fg.width.toFloat(), fg.height.toFloat(), paint)
-        canvas.drawBitmap(fg, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-        return out
-    }
-
-    private fun checkAndSave(format: String) {
-        if (rawSourceBitmap == null) {
-            Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
-            return
-        }
-        val enteredKb = etTargetKb.text.toString().toIntOrNull() ?: 0
-        if (enteredKb < MIN_FILE_KB) {
-            etTargetKb.setText(MIN_FILE_KB.toString())
-            Toast.makeText(this, "Min $MIN_FILE_KB KB", Toast.LENGTH_SHORT).show()
-        }
-        if (cropMode == 2) {
-            val w = etWidth.text.toString().toIntOrNull() ?: 0
-            val h = etHeight.text.toString().toIntOrNull() ?: 0
-            if (w <= 0 || h <= 0) {
-                Toast.makeText(this, "Enter Width & Height", Toast.LENGTH_SHORT).show()
-                return
-            }
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            val perm = Manifest.permission.WRITE_EXTERNAL_STORAGE
-            if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
-                pendingSaveFormat = format
-                requestStoragePermissionLauncher.launch(perm)
-                return
-            }
-        }
-        startResizeAndSave(format)
-    }
-
-    private fun renderNoCropZoomBitmap(src: Bitmap, outW: Int, outH: Int): Bitmap {
-        val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawColor(Color.WHITE)
-
-        val fitScale = minOf(outW.toFloat() / src.width, outH.toFloat() / src.height)
-        val finalScale = fitScale * currentZoom
-        val drawW = src.width * finalScale
-        val drawH = src.height * finalScale
-
-        val containerW = flNoCropContainer.width.coerceAtLeast(1).toFloat()
-        val containerH = flNoCropContainer.height.coerceAtLeast(1).toFloat()
-        val shiftX = (panX / containerW) * outW
-        val shiftY = (panY / containerH) * outH
-
-        val left = (outW - drawW) / 2f + shiftX
-        val top = (outH - drawH) / 2f + shiftY
-        val dst = Rect(left.toInt(), top.toInt(), (left + drawW).toInt(), (top + drawH).toInt())
-        canvas.drawBitmap(src, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
-        return out
-    }
-
-    private fun startResizeAndSave(format: String) {
-        val workBitmap: Bitmap? = if (cropMode == 0) {
-            rotatedBitmap ?: rawSourceBitmap
-        } else {
-            cropImageView.getCroppedImage()
-        }
-        if (workBitmap == null) {
-            Toast.makeText(this, "Please wait", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val targetKb = (etTargetKb.text.toString().toIntOrNull() ?: 50).coerceAtLeast(MIN_FILE_KB)
-        val targetBytes = maxOf(targetKb * 1024L, MIN_FILE_BYTES)
-        val dpi = (etDpi.text.toString().toIntOrNull() ?: 300).coerceIn(72, 1200)
-        val reqW = etWidth.text.toString().toIntOrNull() ?: 0
-        val reqH = etHeight.text.toString().toIntOrNull() ?: 0
-        val lockExactSize = (cropMode == 2 && reqW > 0 && reqH > 0) || (cropMode == 0 && reqW > 0 && reqH > 0)
-
-        tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
-        progressOverlay.visibility = View.VISIBLE
-
-        Thread {
-            try {
-                val sizedBitmap = when {
-                    cropMode == 0 -> {
-                        val outW = (if (reqW > 0) reqW else workBitmap.width).coerceIn(60, 4096)
-                        val outH = (if (reqH > 0) reqH else workBitmap.height).coerceIn(60, 4096)
-                        if (currentZoom != 1.0f || panX != 0f || panY != 0f) {
-                            renderNoCropZoomBitmap(workBitmap, outW, outH)
-                        } else {
-                            Bitmap.createScaledBitmap(workBitmap, outW, outH, true)
-                        }
-                    }
-                    lockExactSize -> Bitmap.createScaledBitmap(workBitmap, reqW.coerceAtMost(4096), reqH.coerceAtMost(4096), true)
-                    else -> workBitmap
-                }
-
-                val outBytes: ByteArray
-                val mimeType: String
-                val savedUri: Uri?
-                val fileName: String
-
-                if (format == "JPG") {
-                    val opaque = ensureOpaqueWhite(sizedBitmap)
-                    val rawJpg = compressToJpgBytes(opaque, targetBytes, allowDownscale = !lockExactSize)
-                    val withDpi = applyDpiToJpg(rawJpg, dpi, targetBytes)
-                    outBytes = ensureMinJpgBytes(withDpi, MIN_FILE_BYTES)
-                    mimeType = "image/jpeg"
-                    fileName = "Photo_${System.currentTimeMillis()}.jpg"
-                    savedUri = saveBytesToPictures(fileName, mimeType, outBytes)
-                } else {
-                    val opaque = ensureOpaqueWhite(sizedBitmap)
-                    outBytes = compressToPdfBytes(opaque, targetBytes, dpi)
-                    mimeType = "application/pdf"
-                    fileName = "Photo_${System.currentTimeMillis()}.pdf"
-                    savedUri = saveBytesToDownloads(fileName, mimeType, outBytes)
-                }
-
-                val finalKb = outBytes.size / 1024.0
-                val msg = "$format Saved!\n\nFile: $fileName\nSize: ${String.format("%.1f", finalKb)} KB\nResolution: ${sizedBitmap.width} × ${sizedBitmap.height} px\nDPI: $dpi"
-
-                runOnUiThread {
-                    progressOverlay.visibility = View.GONE
-                    showSavedDialog(msg, savedUri, mimeType)
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    progressOverlay.visibility = View.GONE
-                    Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }.start()
-    }
-
-    private fun ensureOpaqueWhite(bmp: Bitmap): Bitmap {
-        if (!bmp.hasAlpha()) return bmp
-        val out = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawColor(Color.WHITE)
-        canvas.drawBitmap(bmp, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-        return out
-    }
-
-    private fun compressToJpgBytes(bitmap: Bitmap, maxBytes: Long, allowDownscale: Boolean): ByteArray {
-        val safeMax = maxOf(maxBytes, MIN_FILE_BYTES)
-        var current = bitmap
-        var best = ByteArray(0)
-        for (step in 0..8) {
-            var low = 10
-            var high = 100
-            var stepBest: ByteArray? = null
-            while (low <= high) {
-                val mid = (low + high) / 2
-                val baos = ByteArrayOutputStream()
-                current.compress(Bitmap.CompressFormat.JPEG, mid, baos)
-                val data = baos.toByteArray()
-                if (data.size <= safeMax) {
-                    stepBest = data
-                    low = mid + 1
-                } else {
-                    high = mid - 1
-                }
-            }
-            if (stepBest != null) {
-                return if (stepBest.size >= MIN_FILE_BYTES) stepBest else {
-                    val maxQ = ByteArrayOutputStream()
-                    current.compress(Bitmap.CompressFormat.JPEG, 100, maxQ)
-                    val q100 = maxQ.toByteArray()
-                    if (q100.size <= safeMax) q100 else stepBest
-                }
-            }
-            val fallback = ByteArrayOutputStream()
-            current.compress(Bitmap.CompressFormat.JPEG, 5, fallback)
-            best = fallback.toByteArray()
-            if (best.size <= safeMax) return best
-            if (!allowDownscale && step >= 2) break
-            val nw = (current.width * 0.8f).toInt().coerceAtLeast(60)
-            val nh = (current.height * 0.8f).toInt().coerceAtLeast(60)
-            if (nw == current.width && nh == current.height) break
-            current = Bitmap.createScaledBitmap(current, nw, nh, true)
-        }
-        return best
-    }
-
-    private fun ensureMinJpgBytes(jpgBytes: ByteArray, minBytes: Long): ByteArray {
-        if (jpgBytes.size >= minBytes || jpgBytes.size < 20) return jpgBytes
-        val needed = (minBytes - jpgBytes.size).toInt()
-        val payloadLen = (needed - 4).coerceAtLeast(16)
-        val segLen = payloadLen + 2
-
-        var insertPos = 2
-        while (insertPos + 4 < jpgBytes.size &&
-            jpgBytes[insertPos] == 0xFF.toByte() &&
-            (jpgBytes[insertPos + 1].toInt() and 0xF0) == 0xE0
-        ) {
-            val len = ((jpgBytes[insertPos + 2].toInt() and 0xFF) shl 8) or
-                (jpgBytes[insertPos + 3].toInt() and 0xFF)
-            insertPos += 2 + len
-        }
-        if (insertPos >= jpgBytes.size) insertPos = 2
-
-        val out = ByteArrayOutputStream(jpgBytes.size + payloadLen + 4)
-        out.write(jpgBytes, 0, insertPos)
-        out.write(0xFF)
-        out.write(0xFE)
-        out.write((segLen shr 8) and 0xFF)
-        out.write(segLen and 0xFF)
-        val pad = ByteArray(payloadLen) { ' '.code.toByte() }
-        out.write(pad)
-        out.write(jpgBytes, insertPos, jpgBytes.size - insertPos)
-        return out.toByteArray()
-    }
-
-    private fun applyDpiToJpg(jpgBytes: ByteArray, dpi: Int, maxBytes: Long): ByteArray {
-        val patched = jpgBytes.copyOf()
-        if (patched.size > 18 &&
-            patched[0] == 0xFF.toByte() && patched[1] == 0xD8.toByte() &&
-            patched[2] == 0xFF.toByte() && patched[3] == 0xE0.toByte() &&
-            patched[6] == 'J'.code.toByte() && patched[7] == 'F'.code.toByte()
-        ) {
-            patched[13] = 1
-            patched[14] = ((dpi shr 8) and 0xFF).toByte()
-            patched[15] = (dpi and 0xFF).toByte()
-            patched[16] = ((dpi shr 8) and 0xFF).toByte()
-            patched[17] = (dpi and 0xFF).toByte()
-        }
-        return try {
-            val tmp = File(cacheDir, "dpi_tmp_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(tmp).use { it.write(patched) }
-            val exif = ExifInterface(tmp.absolutePath)
-            exif.setAttribute(ExifInterface.TAG_RESOLUTION_UNIT, "2")
-            exif.setAttribute(ExifInterface.TAG_X_RESOLUTION, "$dpi/1")
-            exif.setAttribute(ExifInterface.TAG_Y_RESOLUTION, "$dpi/1")
-            exif.saveAttributes()
-            val withExif = tmp.readBytes()
-            tmp.delete()
-            if (withExif.size <= maxOf(maxBytes, MIN_FILE_BYTES)) withExif else patched
-        } catch (_: Exception) {
-            patched
-        }
-    }
-
-    private fun compressToPdfBytes(bitmap: Bitmap, maxBytes: Long, dpi: Int): ByteArray {
-        val safeMax = maxOf(maxBytes, MIN_FILE_BYTES)
-        var current = scaleDownIfNeeded(bitmap, 1600)
-        val pageW = ((bitmap.width * 72f) / dpi).toInt().coerceIn(200, 1200)
-        val pageH = ((pageW.toFloat() * bitmap.height) / bitmap.width).toInt().coerceAtLeast(100)
-        var lastBytes = ByteArray(0)
-
-        for (step in 0..12) {
-            val bytes = buildPdfFromBitmap(current, pageW, pageH)
-            if (bytes.size < MIN_FILE_BYTES && lastBytes.size >= MIN_FILE_BYTES) {
-                return lastBytes
-            }
-            lastBytes = bytes
-            if (lastBytes.size in MIN_FILE_BYTES..safeMax) return lastBytes
-            if (lastBytes.size < MIN_FILE_BYTES) {
-                val upW = (current.width * 1.6f).toInt().coerceAtMost(2400)
-                val upH = (current.height * 1.6f).toInt().coerceAtMost(2400)
-                if (upW > current.width || upH > current.height) {
-                    val larger = Bitmap.createScaledBitmap(current, upW, upH, true)
-                    val upBytes = buildPdfFromBitmap(larger, pageW, pageH)
-                    if (upBytes.size >= MIN_FILE_BYTES) return upBytes
-                    current = larger
-                }
-                break
-            }
-            val nw = (current.width * 0.78f).toInt().coerceAtLeast(60)
-            val nh = (current.height * 0.78f).toInt().coerceAtLeast(60)
-            if (nw == current.width && nh == current.height) break
-            current = Bitmap.createScaledBitmap(current, nw, nh, true)
-        }
-        return lastBytes
-    }
-
-    private fun buildPdfFromBitmap(bmp: Bitmap, pageW: Int, pageH: Int): ByteArray {
-        val doc = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, 1).create()
-        val page = doc.startPage(pageInfo)
-        page.canvas.drawBitmap(bmp, null, Rect(0, 0, pageW, pageH), Paint(Paint.FILTER_BITMAP_FLAG))
-        doc.finishPage(page)
-        val baos = ByteArrayOutputStream()
-        doc.writeTo(baos)
-        doc.close()
-        return baos.toByteArray()
-    }
-
-    private fun decodeScaledBitmapFromUri(uri: Uri, maxDim: Int): Bitmap? {
-        return try {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-            var sample = 1
-            while (opts.outWidth / sample > maxDim || opts.outHeight / sample > maxDim) {
-                sample *= 2
-            }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val decoded = contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, decodeOpts)
-            } ?: return null
-
-            val exifRot = try {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    when (ExifInterface(stream).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
-                    )) {
-                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                        else -> 0f
-                    }
-                } ?: 0f
-            } catch (_: Exception) { 0f }
-
-            if (exifRot != 0f) {
-                val m = Matrix().apply { postRotate(exifRot) }
-                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
-            } else {
-                decoded
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun scaleDownIfNeeded(bmp: Bitmap, maxDim: Int): Bitmap {
-        if (bmp.width <= maxDim && bmp.height <= maxDim) return bmp
-        val ratio = maxDim.toFloat() / maxOf(bmp.width, bmp.height)
-        return Bitmap.createScaledBitmap(
-            bmp,
-            (bmp.width * ratio).toInt().coerceAtLeast(1),
-            (bmp.height * ratio).toInt().coerceAtLeast(1),
-            true
-        )
-    }
-
-    private fun saveBytesToPictures(fileName: String, mimeType: String, bytes: ByteArray): Uri? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PhotoResizer")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-            values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            contentResolver.update(uri, values, null, null)
-            uri
-        } else {
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "PhotoResizer")
-            if (!dir.exists()) dir.mkdirs()
-            val file = File(dir, fileName)
-            FileOutputStream(file).use { it.write(bytes) }
-            MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf(mimeType), null)
-            Uri.fromFile(file)
-        }
-    }
-
-    private fun saveBytesToDownloads(fileName: String, mimeType: String, bytes: ByteArray): Uri? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/PhotoResizer")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
-            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            contentResolver.update(uri, values, null, null)
-            uri
-        } else {
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PhotoResizer")
-            if (!dir.exists()) dir.mkdirs()
-            val file = File(dir, fileName)
-            FileOutputStream(file).use { it.write(bytes) }
-            MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf(mimeType), null)
-            Uri.fromFile(file)
-        }
-    }
-
-    private fun showSavedDialog(message: String, uri: Uri?, mimeType: String) {
-        val builder = AlertDialog.Builder(this)
-            .setTitle("Saved Successfully!")
-            .setMessage(message)
-            .setPositiveButton("OK", null)
-
-        if (uri != null && uri.scheme == "content") {
-            builder.setNeutralButton("Open") { _, _ ->
-                try {
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, mimeType)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    startActivity(intent)
-                } catch (_: Exception) {
-                    Toast.makeText(this, "No app found to open", Toast.LENGTH_SHORT).show()
-                }
-            }
-            builder.setNegativeButton("Share") { _, _ ->
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = mimeType
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                startActivity(Intent.createChooser(shareIntent, "Share File"))
-            }
-        }
-        builder.show()
-    }
-
-    override fun onPause() {
-        adView?.pause()
-        super.onPause()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        adView?.resume()
-    }
-
-    override fun onDestroy() {
-        zoomHandler.removeCallbacks(zoomRepeatRunnable)
-        adView?.destroy()
-        super.onDestroy()
-    }
-}
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFFFFF">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FFFFFF"
+        android:orientation="vertical">
+
+        <!-- Top AdMob Banner Area -->
+        <FrameLayout
+            android:id="@+id/adContainer"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="#F1F5F9" />
+
+        <!-- Colored App Name Header -->
+        <LinearLayout
+            android:id="@+id/headerBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#1E40AF"
+            android:elevation="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp">
+
+            <ImageView
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:src="@drawable/ic_app_logo" />
+
+            <TextView
+                android:id="@+id/tvTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:lineSpacingMultiplier="0.95"
+                android:maxLines="2"
+                android:text="𝐏𝐡𝐨𝐭𝐨 𝐑𝐞𝐬𝐢𝐳𝐞𝐫 / फोटो रिसाइज़र"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnLangPick"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:backgroundTint="#FFFFFF"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:lineSpacingMultiplier="0.9"
+                android:maxLines="2"
+                android:minHeight="38dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:text="🌐 𝐋𝐚𝐧𝐠𝐮𝐚𝐠𝐞 ▾&#10;𝐄𝐍 + 𝐇𝐈"
+                android:textColor="#1E3A8A"
+                android:textSize="10.5sp"
+                app:cornerRadius="18dp" />
+        </LinearLayout>
+
+        <!-- Colored Sub-Header Row with 3D Action Buttons -->
+        <LinearLayout
+            android:id="@+id/actionSubBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#DBEAFE"
+            android:elevation="2dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="8dp">
+
+            <LinearLayout
+                android:id="@+id/btnGallery"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="0.85"
+                android:background="@drawable/bg_3d_blue"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="6dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_3d_gallery" />
+
+                <TextView
+                    android:id="@+id/tvBtnGallery"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="0.95"
+                    android:maxLines="2"
+                    android:text="𝐆𝐚𝐥𝐥𝐞𝐫𝐲&#10;गैलरी"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btnCamera"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="0.85"
+                android:background="@drawable/bg_3d_blue"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="6dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_3d_camera" />
+
+                <TextView
+                    android:id="@+id/tvBtnCamera"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="0.95"
+                    android:maxLines="2"
+                    android:text="𝐂𝐚𝐦𝐞𝐫𝐚&#10;कैमरा"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btnBgStudio"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1.35"
+                android:background="@drawable/bg_3d_purple"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="6dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_3d_magic" />
+
+                <TextView
+                    android:id="@+id/tvBtnBgStudio"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="0.95"
+                    android:maxLines="2"
+                    android:text="𝐁𝐚𝐜𝐤𝐠𝐫𝐨𝐮𝐧𝐝 𝐑𝐞𝐦𝐨𝐯𝐞&#10;बैकग्राउंड रिमूव"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Pure White Photo Stage -->
+        <FrameLayout
+            android:id="@+id/flStage"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="#FFFFFF"
+            android:clipChildren="true">
+
+            <!-- 8-Side Cropper (Visible Blue Borders on White BG) -->
+            <com.canhub.cropper.CropImageView
+                android:id="@+id/cropImageView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#FFFFFF"
+                android:visibility="gone"
+                app:cropBackgroundColor="#440F172A"
+                app:cropBorderCornerColor="#1E3A8A"
+                app:cropBorderCornerThickness="3dp"
+                app:cropBorderLineColor="#2563EB"
+                app:cropBorderLineThickness="2dp"
+                app:cropGuidelines="on"
+                app:cropGuidelinesColor="#662563EB" />
+
+            <!-- Smooth Live Rotation Preview -->
+            <ImageView
+                android:id="@+id/ivLiveRotate"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#FFFFFF"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <!-- No-Crop Zoomable Preview -->
+            <FrameLayout
+                android:id="@+id/flNoCropContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#FFFFFF"
+                android:clipChildren="true"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/ivFullPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitCenter" />
+            </FrameLayout>
+
+            <!-- White Empty Placeholder -->
+            <LinearLayout
+                android:id="@+id/layoutPlaceholder"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#FFFFFF"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <ImageView
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
+                    android:src="@drawable/ic_3d_gallery" />
+
+                <TextView
+                    android:id="@+id/tvUploadHint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:text="𝐏𝐡𝐨𝐭𝐨 𝐔𝐩𝐥𝐨𝐚𝐝&#10;फोटो अपलोड"
+                    android:textColor="#0F172A"
+                    android:textSize="17sp" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPickGalleryEmpty"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        android:lineSpacingMultiplier="0.95"
+                        android:maxLines="2"
+                        android:minHeight="50dp"
+                        android:text="𝐆𝐚𝐥𝐥𝐞𝐫𝐲&#10;गैलरी"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCaptureCameraEmpty"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingMultiplier="0.95"
+                        android:maxLines="2"
+                        android:minHeight="50dp"
+                        android:text="𝐂𝐚𝐦𝐞𝐫𝐚&#10;कैमरा"
+                        android:textColor="#1E3A8A"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- 1%-Step Zoom (1% to 500%) & Smooth Rotate Slider Strip -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_3d_card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="5dp">
+
+            <TextView
+                android:id="@+id/btnZoomOut"
+                android:layout_width="32dp"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_3d_blue"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="−"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvZoomVal"
+                android:layout_width="48dp"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="100%"
+                android:textColor="#0F172A"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnZoomIn"
+                android:layout_width="32dp"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_3d_blue"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="+"
+                android:textColor="#FFFFFF"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvAngleVal"
+                android:layout_width="46dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:gravity="center"
+                android:text="0°"
+                android:textColor="#0F172A"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekRotate"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="360"
+                android:progress="180" />
+
+            <TextView
+                android:id="@+id/btnRotate90"
+                android:layout_width="38dp"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_3d_teal"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="90°"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Keyboard-Safe White Controls -->
+        <ScrollView
+            android:id="@+id/scrollControls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#FFFFFF"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="#FFFFFF"
+                android:orientation="vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="10dp">
+
+                <!-- 2 Clean Modes: Crop | Size (px, cm, mm, inch) -->
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/toggleCropMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:checkedButton="@id/btnModeCrop"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnModeCrop"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:paddingHorizontal="6dp"
+                        android:text="𝐂𝐫𝐨𝐩 / क्रॉप"
+                        android:textSize="12.5sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnModeSize"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:paddingHorizontal="6dp"
+                        android:text="𝐒𝐢𝐳𝐞 / साइज़ (px,cm,mm,in)"
+                        android:textSize="12sp" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <!-- Size Panel: Units (px | cm | mm | inch) + Crop ON/OFF + Width x Height -->
+                <LinearLayout
+                    android:id="@+id/layoutSizePanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipPx"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="5dp"
+                                android:text="𝐩𝐱"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipCm"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="5dp"
+                                android:text="𝐜𝐦"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipMm"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="5dp"
+                                android:text="𝐦𝐦"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipInch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:text="𝐢𝐧𝐜𝐡"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipCropInSize"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="𝐂𝐫𝐨𝐩: 𝐎𝐍 / क्रॉप चालू"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </HorizontalScrollView>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/etWidth"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:background="@android:drawable/edit_text"
+                            android:hint="𝐖𝐢𝐝𝐭𝐡 / चौड़ाई"
+                            android:inputType="numberDecimal"
+                            android:paddingHorizontal="8dp"
+                            android:text="1080"
+                            android:textSize="13.5sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="6dp"
+                            android:text="×"
+                            android:textColor="#0F172A"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/etHeight"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:background="@android:drawable/edit_text"
+                            android:hint="𝐇𝐞𝐢𝐠𝐡𝐭 / लंबाई"
+                            android:inputType="numberDecimal"
+                            android:paddingHorizontal="8dp"
+                            android:text="1920"
+                            android:textSize="13.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- DPI & Target KB Row -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvDpiLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="0.95"
+                        android:maxLines="2"
+                        android:text="𝐃𝐏𝐈&#10;डीपीआई"
+                        android:textColor="#1E293B"
+                        android:textSize="11sp" />
+
+                    <EditText
+                        android:id="@+id/etDpi"
+                        android:layout_width="56dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="4dp"
+                        android:background="@android:drawable/edit_text"
+                        android:gravity="center"
+                        android:inputType="number"
+                        android:text="300"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tvTargetKbLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="0.95"
+                        android:maxLines="2"
+                        android:text="𝐓𝐚𝐫𝐠𝐞𝐭 𝐊𝐁&#10;साइज़ KB"
+                        android:textColor="#1E293B"
+                        android:textSize="11sp" />
+
+                    <EditText
+                        android:id="@+id/etTargetKb"
+                        android:layout_width="56dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="4dp"
+                        android:background="@android:drawable/edit_text"
+                        android:gravity="center"
+                        android:inputType="number"
+                        android:text="50"
+                        android:textSize="14sp" />
+
+                    <HorizontalScrollView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip20kb"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="4dp"
+                                android:text="20K"
+                                android:textSize="12.5sp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip50kb"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="4dp"
+                                android:text="50K"
+                                android:textSize="12.5sp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip100kb"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="4dp"
+                                android:text="100K"
+                                android:textSize="12.5sp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chip200kb"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="200K"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+                    </HorizontalScrollView>
+                </LinearLayout>
+
+                <!-- 3D Save Buttons (Bigger & Clearer Dual Language) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnSaveJpg"
+                        android:layout_width="0dp"
+                        android:layout_height="52dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_3d_blue"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="0.95"
+                        android:maxLines="2"
+                        android:text="𝐒𝐚𝐯𝐞 𝐉𝐏𝐆&#10;JPG सेव"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:id="@+id/btnSavePdf"
+                        android:layout_width="0dp"
+                        android:layout_height="52dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_3d_teal"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="0.95"
+                        android:maxLines="2"
+                        android:text="𝐒𝐚𝐯𝐞 𝐏𝐃𝐅&#10;PDF सेव"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- Progress Overlay -->
+    <FrameLayout
+        android:id="@+id/progressOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#80000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_3d_card"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="22dp">
+
+            <ProgressBar
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/tvProgressMsg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:text="𝐏𝐫𝐨𝐜𝐞𝐬𝐬𝐢𝐧𝐠...&#10;कृपया प्रतीक्षा करें..."
+                android:textColor="#0F172A"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+</FrameLayout>
