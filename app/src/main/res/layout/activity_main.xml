@@ -180,7 +180,7 @@
             android:background="#FFFFFF"
             android:clipChildren="true">
 
-            <!-- 8-Side Cropper (Visible Blue Borders on White BG) -->
+            <!-- 8-Side Cropper (Crop box ALWAYS stays fixed size!) -->
             <com.canhub.cropper.CropImageView
                 android:id="@+id/cropImageView"
                 android:layout_width="match_parent"
@@ -204,22 +204,6 @@
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
-            <!-- No-Crop Zoomable Preview -->
-            <FrameLayout
-                android:id="@+id/flNoCropContainer"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="#FFFFFF"
-                android:clipChildren="true"
-                android:visibility="gone">
-
-                <ImageView
-                    android:id="@+id/ivFullPreview"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitCenter" />
-            </FrameLayout>
-
             <!-- White Empty Placeholder -->
             <LinearLayout
                 android:id="@+id/layoutPlaceholder"
@@ -231,8 +215,8 @@
                 android:padding="18dp">
 
                 <ImageView
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
+                    android:layout_width="76dp"
+                    android:layout_height="76dp"
                     android:src="@drawable/ic_3d_gallery" />
 
                 <TextView
@@ -277,7 +261,7 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- 1%-Step Zoom (1% to 500%) & Smooth Rotate Slider Strip -->
+        <!-- 1%-Step Photo Zoom (1% to 500%) & Smooth Rotate Slider Strip -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -405,11 +389,11 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:paddingHorizontal="6dp"
-                        android:text="𝐒𝐢𝐳𝐞 / साइज़ (px,cm,mm,in)"
-                        android:textSize="12sp" />
+                        android:text="𝐒𝐢𝐳𝐞 / साइज़ (px)"
+                        android:textSize="12.5sp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
-                <!-- Size Panel: Units (px | cm | mm | inch) + Crop ON/OFF + Width x Height -->
+                <!-- Size Panel: Clean Centered Units (px | cm | mm | inch) + Width x Height -->
                 <LinearLayout
                     android:id="@+id/layoutSizePanel"
                     android:layout_width="match_parent"
@@ -417,58 +401,44 @@
                     android:orientation="vertical"
                     android:visibility="gone">
 
-                    <HorizontalScrollView
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:scrollbars="none">
+                        android:gravity="center"
+                        android:orientation="horizontal">
 
-                        <LinearLayout
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipPx"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
+                            android:layout_marginEnd="6dp"
+                            android:text="𝐩𝐱"
+                            android:textSize="13sp" />
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipPx"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="5dp"
-                                android:text="𝐩𝐱"
-                                android:textSize="13sp" />
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:text="𝐜𝐦"
+                            android:textSize="13sp" />
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipCm"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="5dp"
-                                android:text="𝐜𝐦"
-                                android:textSize="13sp" />
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipMm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:text="𝐦𝐦"
+                            android:textSize="13sp" />
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipMm"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="5dp"
-                                android:text="𝐦𝐦"
-                                android:textSize="13sp" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipInch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="8dp"
-                                android:text="𝐢𝐧𝐜𝐡"
-                                android:textSize="13sp" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipCropInSize"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="𝐂𝐫𝐨𝐩: 𝐎𝐍 / क्रॉप चालू"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-                    </HorizontalScrollView>
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipInch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="𝐢𝐧𝐜𝐡"
+                            android:textSize="13sp" />
+                    </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -611,7 +581,7 @@
                     </HorizontalScrollView>
                 </LinearLayout>
 
-                <!-- 3D Save Buttons (Bigger & Clearer Dual Language) -->
+                <!-- 3D Save Buttons -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
