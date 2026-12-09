@@ -18,7 +18,7 @@
             android:layout_height="52dp"
             android:background="#E2E8F0" />
 
-        <!-- Compact Header with Bilingual Switch -->
+        <!-- Compact Header with Dual-Language Switch -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -26,8 +26,8 @@
             android:elevation="2dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="6dp">
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp">
 
             <ImageView
                 android:layout_width="26dp"
@@ -41,11 +41,11 @@
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Photo Resizer"
+                android:lineSpacingMultiplier="0.9"
+                android:maxLines="2"
+                android:text="𝐏𝐡𝐨𝐭𝐨 𝐑𝐞𝐬𝐢𝐳𝐞𝐫 / फोटो रिसाइज़र"
                 android:textColor="#0F172A"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:textSize="13sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnLangToggle"
@@ -57,7 +57,7 @@
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:paddingHorizontal="10dp"
-                android:text="EN ⇄ HI"
+                android:text="𝐄𝐍 + 𝐇𝐈"
                 android:textSize="11sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -73,27 +73,27 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- 3D Glossy Top Action Buttons -->
+        <!-- 3D Glossy Top Action Buttons (2-Line Dual Language) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="#FFFFFF"
             android:orientation="horizontal"
-            android:paddingHorizontal="10dp"
-            android:paddingBottom="8dp">
+            android:paddingHorizontal="8dp"
+            android:paddingBottom="7dp">
 
             <LinearLayout
                 android:id="@+id/btnGallery"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
+                android:layout_height="44dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="0.85"
                 android:background="@drawable/bg_3d_blue"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="6dp">
+                android:paddingHorizontal="5dp">
 
                 <ImageView
                     android:layout_width="18dp"
@@ -104,26 +104,27 @@
                     android:id="@+id/tvBtnGallery"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:maxLines="1"
-                    android:text="Gallery"
+                    android:layout_marginStart="4dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="0.9"
+                    android:maxLines="2"
+                    android:text="𝐆𝐚𝐥𝐥𝐞𝐫𝐲&#10;गैलरी"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:textSize="10.5sp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/btnCamera"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
+                android:layout_height="44dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="0.85"
                 android:background="@drawable/bg_3d_blue"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="6dp">
+                android:paddingHorizontal="5dp">
 
                 <ImageView
                     android:layout_width="18dp"
@@ -134,25 +135,26 @@
                     android:id="@+id/tvBtnCamera"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:maxLines="1"
-                    android:text="Camera"
+                    android:layout_marginStart="4dp"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="0.9"
+                    android:maxLines="2"
+                    android:text="𝐂𝐚𝐦𝐞𝐫𝐚&#10;कैमरा"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:textSize="10.5sp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/btnBgStudio"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_weight="1"
+                android:layout_height="44dp"
+                android:layout_weight="1.35"
                 android:background="@drawable/bg_3d_purple"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="6dp">
+                android:paddingHorizontal="5dp">
 
                 <ImageView
                     android:layout_width="18dp"
@@ -163,27 +165,39 @@
                     android:id="@+id/tvBtnBgStudio"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:maxLines="1"
-                    android:text="BG Remove"
+                    android:layout_marginStart="4dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="0.9"
+                    android:maxLines="2"
+                    android:text="𝐁𝐚𝐜𝐤𝐠𝐫𝐨𝐮𝐧𝐝 𝐑𝐞𝐦𝐨𝐯𝐞&#10;बैकग्राउंड रिमूव"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
 
         <!-- Middle Preview & Crop Box -->
         <FrameLayout
+            android:id="@+id/flStage"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="#181C24">
+            android:background="#181C24"
+            android:clipChildren="true">
 
-            <!-- 8-Side Cropper (4 Corners + 4 Edges) -->
+            <!-- 8-Side Cropper (Always Upright, Never Tilts) -->
             <com.canhub.cropper.CropImageView
                 android:id="@+id/cropImageView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <!-- Smooth Live Rotation Preview (Used only while dragging slider) -->
+            <ImageView
+                android:id="@+id/ivLiveRotate"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitCenter"
                 android:visibility="gone" />
 
             <!-- No-Crop Zoomable Preview -->
@@ -202,18 +216,18 @@
                     android:scaleType="fitCenter" />
             </FrameLayout>
 
-            <!-- Empty Placeholder -->
+            <!-- Clean Dual-Language Empty Placeholder -->
             <LinearLayout
                 android:id="@+id/layoutPlaceholder"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:padding="20dp">
+                android:padding="18dp">
 
                 <ImageView
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
                     android:src="@drawable/ic_3d_gallery" />
 
                 <TextView
@@ -222,20 +236,9 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:gravity="center"
-                    android:text="Upload Photo or Capture from Camera"
+                    android:text="𝐏𝐡𝐨𝐭𝐨 𝐔𝐩𝐥𝐨𝐚𝐝&#10;फोटो अपलोड"
                     android:textColor="#F8FAFC"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvUploadSub"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center"
-                    android:text="No-Crop Zoom, 8-Side Crop, All Sizes, DPI, KB &amp; BG Studio"
-                    android:textColor="#94A3B8"
-                    android:textSize="12sp" />
+                    android:textSize="16sp" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -248,20 +251,28 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="10dp"
-                        android:text="Gallery" />
+                        android:lineSpacingMultiplier="0.9"
+                        android:maxLines="2"
+                        android:minHeight="48dp"
+                        android:text="𝐆𝐚𝐥𝐥𝐞𝐫𝐲&#10;गैलरी"
+                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCaptureCameraEmpty"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Camera"
-                        android:textColor="#FFFFFF" />
+                        android:lineSpacingMultiplier="0.9"
+                        android:maxLines="2"
+                        android:minHeight="48dp"
+                        android:text="𝐂𝐚𝐦𝐞𝐫𝐚&#10;कैमरा"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Zoom In/Out & Smooth Rotate Slider Strip -->
+        <!-- 1%-Step Zoom In/Out & Smooth Rotate Slider Strip -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -273,7 +284,7 @@
 
             <TextView
                 android:id="@+id/btnZoomOut"
-                android:layout_width="28dp"
+                android:layout_width="30dp"
                 android:layout_height="28dp"
                 android:background="@drawable/bg_3d_blue"
                 android:clickable="true"
@@ -286,8 +297,10 @@
 
             <TextView
                 android:id="@+id/tvZoomVal"
-                android:layout_width="42dp"
+                android:layout_width="46dp"
                 android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center"
                 android:text="100%"
                 android:textColor="#1E293B"
@@ -296,7 +309,7 @@
 
             <TextView
                 android:id="@+id/btnZoomIn"
-                android:layout_width="28dp"
+                android:layout_width="30dp"
                 android:layout_height="28dp"
                 android:background="@drawable/bg_3d_blue"
                 android:clickable="true"
@@ -309,9 +322,9 @@
 
             <TextView
                 android:id="@+id/tvAngleVal"
-                android:layout_width="48dp"
+                android:layout_width="44dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="4dp"
                 android:gravity="center"
                 android:text="0°"
                 android:textColor="#1E293B"
@@ -356,7 +369,7 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="8dp">
 
-                <!-- 3 Modes: No Crop | Free Crop | All Sizes -->
+                <!-- 3 Modes (2-Line Dual Language) -->
                 <com.google.android.material.button.MaterialButtonToggleGroup
                     android:id="@+id/toggleCropMode"
                     android:layout_width="match_parent"
@@ -369,40 +382,46 @@
                         android:id="@+id/btnModeNoCrop"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="44dp"
                         android:layout_weight="1"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:paddingHorizontal="4dp"
-                        android:text="No Crop"
-                        android:textSize="11sp" />
+                        android:lineSpacingMultiplier="0.9"
+                        android:maxLines="2"
+                        android:paddingHorizontal="3dp"
+                        android:text="𝐍𝐨 𝐂𝐫𝐨𝐩&#10;बिना क्रॉप"
+                        android:textSize="10.5sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnModeFree"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="44dp"
                         android:layout_weight="1"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:paddingHorizontal="4dp"
-                        android:text="Free Crop"
-                        android:textSize="11sp" />
+                        android:lineSpacingMultiplier="0.9"
+                        android:maxLines="2"
+                        android:paddingHorizontal="3dp"
+                        android:text="𝐅𝐫𝐞𝐞 𝐂𝐫𝐨𝐩&#10;फ्री क्रॉप"
+                        android:textSize="10.5sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnModeAllSizes"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="44dp"
                         android:layout_weight="1"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:paddingHorizontal="4dp"
-                        android:text="All Sizes"
-                        android:textSize="11sp" />
+                        android:lineSpacingMultiplier="0.9"
+                        android:maxLines="2"
+                        android:paddingHorizontal="3dp"
+                        android:text="𝐀𝐥𝐥 𝐒𝐢𝐳𝐞𝐬&#10;सभी साइज़"
+                        android:textSize="10.5sp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
-                <!-- All Sizes Presets Bar (Mobile / Tablet / Desktop / Passport / Sign) -->
+                <!-- All Sizes Presets Bar (Dual Language) -->
                 <HorizontalScrollView
                     android:id="@+id/layoutAllSizesBar"
                     android:layout_width="match_parent"
@@ -421,56 +440,43 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="4dp"
-                            android:text="Custom" />
+                            android:text="𝐂𝐮𝐬𝐭𝐨𝐦 / कस्टम" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipMobile"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="4dp"
-                            android:text="Mobile" />
+                            android:text="𝐌𝐨𝐛𝐢𝐥𝐞 / मोबाइल" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipTablet"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="4dp"
-                            android:text="Tablet" />
+                            android:text="𝐓𝐚𝐛𝐥𝐞𝐭 / टैबलेट" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipDesktop"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="4dp"
-                            android:text="Window/PC" />
+                            android:text="𝐖𝐢𝐧𝐝𝐨𝐰/𝐏𝐂 / विंडो/PC" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipPassport"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="4dp"
-                            android:text="Passport" />
+                            android:text="𝐏𝐚𝐬𝐬𝐩𝐨𝐫𝐭 / पासपोर्ट" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSignature"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Sign" />
+                            android:text="𝐒𝐢𝐠𝐧 / हस्ताक्षर" />
                     </LinearLayout>
                 </HorizontalScrollView>
-
-                <!-- Explanation Text (Mobile vs Window/Tablet/Custom) -->
-                <TextView
-                    android:id="@+id/tvSizeInfo"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:background="#EFF6FF"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="4dp"
-                    android:textColor="#1E40AF"
-                    android:textSize="11sp"
-                    android:visibility="gone" />
 
                 <!-- Width x Height Input Row -->
                 <LinearLayout
@@ -488,11 +494,11 @@
                         android:layout_height="38dp"
                         android:layout_weight="1"
                         android:background="@android:drawable/edit_text"
-                        android:hint="Width (px)"
+                        android:hint="𝐖𝐢𝐝𝐭𝐡 / चौड़ाई (px)"
                         android:inputType="number"
                         android:paddingHorizontal="8dp"
                         android:text="1080"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -509,11 +515,11 @@
                         android:layout_height="38dp"
                         android:layout_weight="1"
                         android:background="@android:drawable/edit_text"
-                        android:hint="Height (px)"
+                        android:hint="𝐇𝐞𝐢𝐠𝐡𝐭 / लंबाई (px)"
                         android:inputType="number"
                         android:paddingHorizontal="8dp"
                         android:text="1920"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <!-- DPI & Target KB Row -->
@@ -528,14 +534,16 @@
                         android:id="@+id/tvDpiLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="DPI:"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="0.9"
+                        android:maxLines="2"
+                        android:text="𝐃𝐏𝐈&#10;डीपीआई"
                         android:textColor="#334155"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:textSize="10sp" />
 
                     <EditText
                         android:id="@+id/etDpi"
-                        android:layout_width="56dp"
+                        android:layout_width="54dp"
                         android:layout_height="38dp"
                         android:layout_marginStart="4dp"
                         android:background="@android:drawable/edit_text"
@@ -548,15 +556,17 @@
                         android:id="@+id/tvTargetKbLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="KB:"
+                        android:layout_marginStart="6dp"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="0.9"
+                        android:maxLines="2"
+                        android:text="𝐓𝐚𝐫𝐠𝐞𝐭 𝐊𝐁&#10;साइज़ KB"
                         android:textColor="#334155"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:textSize="10sp" />
 
                     <EditText
                         android:id="@+id/etTargetKb"
-                        android:layout_width="58dp"
+                        android:layout_width="54dp"
                         android:layout_height="38dp"
                         android:layout_marginStart="4dp"
                         android:background="@android:drawable/edit_text"
@@ -607,7 +617,7 @@
                     </HorizontalScrollView>
                 </LinearLayout>
 
-                <!-- 3D Save Buttons: JPG | PNG | PDF -->
+                <!-- 3D Save Buttons (2-Line Dual Language) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -617,46 +627,34 @@
                     <TextView
                         android:id="@+id/btnSaveJpg"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
-                        android:layout_marginEnd="5dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_3d_blue"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
-                        android:text="Save JPG"
+                        android:lineSpacingMultiplier="0.9"
+                        android:maxLines="2"
+                        android:text="𝐒𝐚𝐯𝐞 𝐉𝐏𝐆&#10;JPG सेव"
                         android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/btnSavePng"
-                        android:layout_width="0dp"
-                        android:layout_height="42dp"
-                        android:layout_marginEnd="5dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_3d_purple"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Save PNG"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/btnSavePdf"
                         android:layout_width="0dp"
-                        android:layout_height="42dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="6dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_3d_teal"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
-                        android:text="Save PDF"
+                        android:lineSpacingMultiplier="0.9"
+                        android:maxLines="2"
+                        android:text="𝐒𝐚𝐯𝐞 𝐏𝐃𝐅&#10;PDF सेव"
                         android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
@@ -690,10 +688,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="Processing..."
+                android:gravity="center"
+                android:text="𝐏𝐫𝐨𝐜𝐞𝐬𝐬𝐢𝐧𝐠...&#10;कृपया प्रतीक्षा करें..."
                 android:textColor="#0F172A"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textSize="13sp" />
         </LinearLayout>
     </FrameLayout>
 
