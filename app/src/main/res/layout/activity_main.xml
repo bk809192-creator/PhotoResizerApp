@@ -76,12 +76,12 @@
             android:elevation="2dp"
             android:orientation="horizontal"
             android:paddingHorizontal="8dp"
-            android:paddingVertical="8dp">
+            android:paddingVertical="7dp">
 
             <LinearLayout
                 android:id="@+id/btnGallery"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
+                android:layout_height="44dp"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="0.85"
                 android:background="@drawable/bg_3d_blue"
@@ -112,7 +112,7 @@
             <LinearLayout
                 android:id="@+id/btnCamera"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
+                android:layout_height="44dp"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="0.85"
                 android:background="@drawable/bg_3d_blue"
@@ -143,7 +143,7 @@
             <LinearLayout
                 android:id="@+id/btnBgStudio"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
+                android:layout_height="44dp"
                 android:layout_weight="1.35"
                 android:background="@drawable/bg_3d_purple"
                 android:clickable="true"
@@ -261,7 +261,7 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- 1%-Step Photo Zoom (1% to 500%) & Smooth Rotate Slider Strip -->
+        <!-- Real-Time Zoom (1% to 500%) & Smooth Rotate Slider Strip -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -359,60 +359,31 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="10dp">
 
-                <!-- 2 Clean Modes: Crop | Size (px, cm, mm, inch) -->
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/toggleCropMode"
+                <!-- Crop Units Row: Free | px | cm | mm | inch -->
+                <HorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:checkedButton="@id/btnModeCrop"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnModeCrop"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="46dp"
-                        android:layout_weight="1"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:paddingHorizontal="6dp"
-                        android:text="𝐂𝐫𝐨𝐩 / क्रॉप"
-                        android:textSize="12.5sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnModeSize"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="46dp"
-                        android:layout_weight="1"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:paddingHorizontal="6dp"
-                        android:text="𝐒𝐢𝐳𝐞 / साइज़ (px)"
-                        android:textSize="12.5sp" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <!-- Size Panel: Clean Centered Units (px | cm | mm | inch) + Width x Height -->
-                <LinearLayout
-                    android:id="@+id/layoutSizePanel"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone">
+                    android:scrollbars="none">
 
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal">
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipFree"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="5dp"
+                            android:text="𝐅𝐫𝐞𝐞 / फ्री"
+                            android:textSize="12.5sp" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipPx"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="5dp"
                             android:text="𝐩𝐱"
                             android:textSize="13sp" />
 
@@ -420,7 +391,7 @@
                             android:id="@+id/chipCm"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="5dp"
                             android:text="𝐜𝐦"
                             android:textSize="13sp" />
 
@@ -428,7 +399,7 @@
                             android:id="@+id/chipMm"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="5dp"
                             android:text="𝐦𝐦"
                             android:textSize="13sp" />
 
@@ -439,48 +410,84 @@
                             android:text="𝐢𝐧𝐜𝐡"
                             android:textSize="13sp" />
                     </LinearLayout>
+                </HorizontalScrollView>
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                <!-- Dimensions + Apply Button Row -->
+                <LinearLayout
+                    android:id="@+id/layoutDimRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/etWidth"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="@android:drawable/edit_text"
+                        android:hint="𝐖𝐢𝐝𝐭𝐡"
+                        android:inputType="numberDecimal"
+                        android:paddingHorizontal="8dp"
+                        android:text="1080"
+                        android:textSize="13.5sp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvTimes"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:paddingHorizontal="5dp"
+                        android:text="×"
+                        android:textColor="#0F172A"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
 
-                        <EditText
-                            android:id="@+id/etWidth"
-                            android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_weight="1"
-                            android:background="@android:drawable/edit_text"
-                            android:hint="𝐖𝐢𝐝𝐭𝐡 / चौड़ाई"
-                            android:inputType="numberDecimal"
-                            android:paddingHorizontal="8dp"
-                            android:text="1080"
-                            android:textSize="13.5sp" />
+                    <EditText
+                        android:id="@+id/etHeight"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@android:drawable/edit_text"
+                        android:hint="𝐇𝐞𝐢𝐠𝐡𝐭"
+                        android:inputType="numberDecimal"
+                        android:paddingHorizontal="8dp"
+                        android:text="1920"
+                        android:textSize="13.5sp"
+                        android:visibility="gone" />
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:paddingHorizontal="6dp"
-                            android:text="×"
-                            android:textColor="#0F172A"
-                            android:textSize="17sp"
-                            android:textStyle="bold" />
-
-                        <EditText
-                            android:id="@+id/etHeight"
-                            android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_weight="1"
-                            android:background="@android:drawable/edit_text"
-                            android:hint="𝐇𝐞𝐢𝐠𝐡𝐭 / लंबाई"
-                            android:inputType="numberDecimal"
-                            android:paddingHorizontal="8dp"
-                            android:text="1920"
-                            android:textSize="13.5sp" />
-                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/btnApplySize"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_3d_purple"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minWidth="105dp"
+                        android:paddingHorizontal="14dp"
+                        android:text="✓ 𝐀𝐩𝐩𝐥𝐲 / लागू करें"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12.5sp" />
                 </LinearLayout>
+
+                <!-- Applied Resolution Confirmation Badge -->
+                <TextView
+                    android:id="@+id/tvAppliedBadge"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="#DCFCE7"
+                    android:gravity="center"
+                    android:paddingVertical="4dp"
+                    android:textColor="#166534"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <!-- DPI & Target KB Row -->
                 <LinearLayout
