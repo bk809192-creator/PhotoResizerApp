@@ -60,7 +60,6 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.MobileAds
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.Chip
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
@@ -82,7 +81,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cropImageView: CropImageView
     private lateinit var ivLiveRotate: ImageView
     private lateinit var layoutPlaceholder: LinearLayout
-    private lateinit var layoutSizePanel: LinearLayout
     private lateinit var scrollControls: ScrollView
     private lateinit var progressOverlay: FrameLayout
 
@@ -93,19 +91,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvUploadHint: TextView
     private lateinit var tvZoomVal: TextView
     private lateinit var tvAngleVal: TextView
+    private lateinit var tvTimes: TextView
+    private lateinit var tvAppliedBadge: TextView
     private lateinit var tvDpiLabel: TextView
     private lateinit var tvTargetKbLabel: TextView
     private lateinit var tvProgressMsg: TextView
     private lateinit var seekRotate: SeekBar
 
     private lateinit var btnLangPick: MaterialButton
-    private lateinit var btnModeCrop: MaterialButton
-    private lateinit var btnModeSize: MaterialButton
     private lateinit var btnPickGalleryEmpty: MaterialButton
     private lateinit var btnCaptureCameraEmpty: MaterialButton
+    private lateinit var btnApplySize: TextView
     private lateinit var btnSaveJpg: TextView
     private lateinit var btnSavePdf: TextView
 
+    private lateinit var chipFree: Chip
     private lateinit var chipPx: Chip
     private lateinit var chipCm: Chip
     private lateinit var chipMm: Chip
@@ -133,9 +133,10 @@ class MainActivity : AppCompatActivity() {
     private var pendingZoomRender = false
     private var pinchCancelledChild = false
 
-    private var isSizeMode = false
-    private var sizeUnit = "px"
+    private var sizeUnit = "free"
     private var suppressDimWatch = false
+    private var appliedLockedW = 0
+    private var appliedLockedH = 0
 
     private var lang1Code = "en"
     private var lang2Code = "hi"
@@ -148,17 +149,15 @@ class MainActivity : AppCompatActivity() {
     private val zoomRepeatRunnable = object : Runnable {
         override fun run() {
             if (zoomStepDir != 0) {
-                stepZoom(zoomStepDir, applyBitmapNow = false)
-                mainHandler.postDelayed(this, 38)
+                stepZoom(zoomStepDir)
+                mainHandler.postDelayed(this, 35)
             }
         }
     }
-    private val zoomApplyRunnable = Runnable { applyZoomToPhotoOnly() }
 
     private lateinit var scaleDetector: ScaleGestureDetector
 
     private val prefs by lazy { getSharedPreferences("resizer_prefs", MODE_PRIVATE) }
-    private val allLangs = listOf(LangItem("en", "English")) + AppLangs.secondaryList
 
     private val pickMediaLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -183,7 +182,7 @@ class MainActivity : AppCompatActivity() {
             if (granted && fmt != null) {
                 startResizeAndSave(fmt)
             } else if (!granted) {
-                Toast.makeText(this, dualSlash(textFor(lang1Code, "permNeed"), textFor(lang2Code, "permNeed")), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Storage permission needed", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -219,7 +218,6 @@ class MainActivity : AppCompatActivity() {
         ivLiveRotate = findViewById(R.id.ivLiveRotate)
 
         layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
-        layoutSizePanel = findViewById(R.id.layoutSizePanel)
         scrollControls = findViewById(R.id.scrollControls)
         progressOverlay = findViewById(R.id.progressOverlay)
 
@@ -230,19 +228,21 @@ class MainActivity : AppCompatActivity() {
         tvUploadHint = findViewById(R.id.tvUploadHint)
         tvZoomVal = findViewById(R.id.tvZoomVal)
         tvAngleVal = findViewById(R.id.tvAngleVal)
+        tvTimes = findViewById(R.id.tvTimes)
+        tvAppliedBadge = findViewById(R.id.tvAppliedBadge)
         tvDpiLabel = findViewById(R.id.tvDpiLabel)
         tvTargetKbLabel = findViewById(R.id.tvTargetKbLabel)
         tvProgressMsg = findViewById(R.id.tvProgressMsg)
         seekRotate = findViewById(R.id.seekRotate)
 
         btnLangPick = findViewById(R.id.btnLangPick)
-        btnModeCrop = findViewById(R.id.btnModeCrop)
-        btnModeSize = findViewById(R.id.btnModeSize)
         btnPickGalleryEmpty = findViewById(R.id.btnPickGalleryEmpty)
         btnCaptureCameraEmpty = findViewById(R.id.btnCaptureCameraEmpty)
+        btnApplySize = findViewById(R.id.btnApplySize)
         btnSaveJpg = findViewById(R.id.btnSaveJpg)
         btnSavePdf = findViewById(R.id.btnSavePdf)
 
+        chipFree = findViewById(R.id.chipFree)
         chipPx = findViewById(R.id.chipPx)
         chipCm = findViewById(R.id.chipCm)
         chipMm = findViewById(R.id.chipMm)
@@ -295,14 +295,12 @@ class MainActivity : AppCompatActivity() {
                 if (nextPct != currentZoomPct) {
                     currentZoomPct = nextPct
                     tvZoomVal.text = "${currentZoomPct}%"
-                    mainHandler.removeCallbacks(zoomApplyRunnable)
-                    mainHandler.postDelayed(zoomApplyRunnable, 70)
+                    applyZoomToPhotoOnly()
                 }
                 return true
             }
 
             override fun onScaleEnd(detector: ScaleGestureDetector) {
-                mainHandler.removeCallbacks(zoomApplyRunnable)
                 applyZoomToPhotoOnly()
             }
         })
@@ -375,23 +373,19 @@ class MainActivity : AppCompatActivity() {
             applyRotationAngle(next)
         }
 
-        findViewById<MaterialButtonToggleGroup>(R.id.toggleCropMode)
-            .addOnButtonCheckedListener { _, checkedId, isChecked ->
-                if (!isChecked) return@addOnButtonCheckedListener
-                isSizeMode = (checkedId == R.id.btnModeSize)
-                updateModeVisibility()
-            }
-
+        chipFree.setOnClickListener { switchSizeUnit("free") }
         chipPx.setOnClickListener { switchSizeUnit("px") }
         chipCm.setOnClickListener { switchSizeUnit("cm") }
         chipMm.setOnClickListener { switchSizeUnit("mm") }
         chipInch.setOnClickListener { switchSizeUnit("inch") }
 
+        btnApplySize.setOnClickListener { applyCropAndSize() }
+
         val dimWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!suppressDimWatch && isSizeMode) {
+                if (!suppressDimWatch && sizeUnit != "free") {
                     applyCropperAspectRatio()
                 }
             }
@@ -414,32 +408,25 @@ class MainActivity : AppCompatActivity() {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     if (rawSourceBitmap != null) {
-                        stepZoom(stepDir, applyBitmapNow = true)
+                        stepZoom(stepDir)
                         zoomStepDir = stepDir
                         mainHandler.removeCallbacks(zoomRepeatRunnable)
-                        mainHandler.postDelayed(zoomRepeatRunnable, 300)
+                        mainHandler.postDelayed(zoomRepeatRunnable, 220)
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     zoomStepDir = 0
                     mainHandler.removeCallbacks(zoomRepeatRunnable)
-                    mainHandler.removeCallbacks(zoomApplyRunnable)
-                    if (rawSourceBitmap != null) applyZoomToPhotoOnly()
                 }
             }
             true
         }
     }
 
-    private fun stepZoom(stepDir: Int, applyBitmapNow: Boolean) {
+    private fun stepZoom(stepDir: Int) {
         currentZoomPct = (currentZoomPct + stepDir).coerceIn(MIN_ZOOM_PCT, MAX_ZOOM_PCT)
         tvZoomVal.text = "${currentZoomPct}%"
-        mainHandler.removeCallbacks(zoomApplyRunnable)
-        if (applyBitmapNow) {
-            applyZoomToPhotoOnly()
-        } else {
-            mainHandler.postDelayed(zoomApplyRunnable, 80)
-        }
+        applyZoomToPhotoOnly()
     }
 
     private fun applyZoomToPhotoOnly() {
@@ -481,24 +468,25 @@ class MainActivity : AppCompatActivity() {
         val w = src.width
         val h = src.height
         val s = zoomPct / 100f
-        return if (zoomPct < 100) {
-            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(out)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+        if (zoomPct < 100) {
             canvas.drawColor(Color.WHITE)
             val dw = (w * s).coerceAtLeast(2f)
             val dh = (h * s).coerceAtLeast(2f)
             val left = (w - dw) / 2f
             val top = (h - dh) / 2f
-            canvas.drawBitmap(src, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG))
-            out
+            canvas.drawBitmap(src, null, RectF(left, top, left + dw, top + dh), paint)
         } else {
             val cw = (w / s).toInt().coerceIn(4, w)
             val ch = (h / s).toInt().coerceIn(4, h)
             val cx = ((w - cw) / 2).coerceIn(0, w - cw)
             val cy = ((h - ch) / 2).coerceIn(0, h - ch)
-            val center = Bitmap.createBitmap(src, cx, cy, cw, ch)
-            Bitmap.createScaledBitmap(center, w, h, true)
+            canvas.drawBitmap(src, Rect(cx, cy, cx + cw, cy + ch), Rect(0, 0, w, h), paint)
         }
+        return out
     }
 
     private fun setBitmapPreservingCropBox(bmp: Bitmap) {
@@ -515,15 +503,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showCustomZoomDialog() {
+        val s1 = AppLangs.get(lang1Code)
+        val s2 = AppLangs.get(lang2Code)
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(currentZoomPct.toString())
             hint = "1 - 500 (%)"
         }
         AlertDialog.Builder(this)
-            .setTitle(dualSlash(toBoldSerif("Zoom %"), "ज़ूम % (1-500)"))
+            .setTitle(toBoldSerif("Zoom % (1 - 500)"))
             .setView(input)
-            .setPositiveButton(dualSlash(textFor(lang1Code, "apply"), textFor(lang2Code, "apply"))) { _, _ ->
+            .setPositiveButton(dualSlash(s1.apply, s2.apply)) { _, _ ->
                 currentZoomPct = (input.text.toString().toIntOrNull() ?: 100).coerceIn(MIN_ZOOM_PCT, MAX_ZOOM_PCT)
                 applyZoomToPhotoOnly()
             }
@@ -531,46 +521,65 @@ class MainActivity : AppCompatActivity() {
                 currentZoomPct = 100
                 applyZoomToPhotoOnly()
             }
-            .setNegativeButton(dualSlash(textFor(lang1Code, "cancel"), textFor(lang2Code, "cancel")), null)
+            .setNegativeButton(dualSlash(s1.cancel, s2.cancel), null)
             .show()
     }
 
     private fun switchSizeUnit(newUnit: String) {
-        val (curPxW, curPxH) = getTargetPixels()
+        val (curPxW, curPxH) = if (sizeUnit == "free") {
+            val b = rotatedBitmap ?: rawSourceBitmap
+            Pair(b?.width ?: 413, b?.height ?: 531)
+        } else {
+            getTargetPixels()
+        }
         val dpi = (etDpi.text.toString().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
         sizeUnit = newUnit
         updateUnitChipColors()
 
-        suppressDimWatch = true
-        val pxW = if (curPxW > 0) curPxW.toDouble() else 413.0
-        val pxH = if (curPxH > 0) curPxH.toDouble() else 531.0
-        when (newUnit) {
-            "px" -> {
-                etWidth.setText(pxW.toInt().toString())
-                etHeight.setText(pxH.toInt().toString())
+        val showDims = (newUnit != "free")
+        etWidth.visibility = if (showDims) View.VISIBLE else View.GONE
+        tvTimes.visibility = if (showDims) View.VISIBLE else View.GONE
+        etHeight.visibility = if (showDims) View.VISIBLE else View.GONE
+
+        val applyParams = btnApplySize.layoutParams as LinearLayout.LayoutParams
+        applyParams.width = if (showDims) LinearLayout.LayoutParams.WRAP_CONTENT else 0
+        applyParams.weight = if (showDims) 0f else 1f
+        btnApplySize.layoutParams = applyParams
+
+        if (showDims) {
+            suppressDimWatch = true
+            val pxW = if (curPxW > 0) curPxW.toDouble() else 413.0
+            val pxH = if (curPxH > 0) curPxH.toDouble() else 531.0
+            when (newUnit) {
+                "px" -> {
+                    etWidth.setText(pxW.toInt().toString())
+                    etHeight.setText(pxH.toInt().toString())
+                }
+                "cm" -> {
+                    etWidth.setText(String.format(Locale.US, "%.2f", (pxW / dpi) * 2.54))
+                    etHeight.setText(String.format(Locale.US, "%.2f", (pxH / dpi) * 2.54))
+                }
+                "mm" -> {
+                    etWidth.setText(String.format(Locale.US, "%.1f", (pxW / dpi) * 25.4))
+                    etHeight.setText(String.format(Locale.US, "%.1f", (pxH / dpi) * 25.4))
+                }
+                "inch" -> {
+                    etWidth.setText(String.format(Locale.US, "%.2f", pxW / dpi))
+                    etHeight.setText(String.format(Locale.US, "%.2f", pxH / dpi))
+                }
             }
-            "cm" -> {
-                etWidth.setText(String.format(Locale.US, "%.2f", (pxW / dpi) * 2.54))
-                etHeight.setText(String.format(Locale.US, "%.2f", (pxH / dpi) * 2.54))
-            }
-            "mm" -> {
-                etWidth.setText(String.format(Locale.US, "%.1f", (pxW / dpi) * 25.4))
-                etHeight.setText(String.format(Locale.US, "%.1f", (pxH / dpi) * 25.4))
-            }
-            "inch" -> {
-                etWidth.setText(String.format(Locale.US, "%.2f", pxW / dpi))
-                etHeight.setText(String.format(Locale.US, "%.2f", pxH / dpi))
-            }
+            suppressDimWatch = false
+            applyCropperAspectRatio()
+        } else {
+            cropImageView.setFixedAspectRatio(false)
         }
-        suppressDimWatch = false
         applyDualLanguage()
-        if (isSizeMode) applyCropperAspectRatio()
     }
 
     private fun updateUnitChipColors() {
         val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
         val inactiveBg = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
-        val pairs = listOf(chipPx to "px", chipCm to "cm", chipMm to "mm", chipInch to "inch")
+        val pairs = listOf(chipFree to "free", chipPx to "px", chipCm to "cm", chipMm to "mm", chipInch to "inch")
         for ((chip, u) in pairs) {
             val active = (sizeUnit == u)
             chip.chipBackgroundColor = if (active) activeBg else inactiveBg
@@ -595,6 +604,54 @@ class MainActivity : AppCompatActivity() {
             else -> hVal.toInt()
         }
         return Pair(pxW, pxH)
+    }
+
+    private fun applyCropAndSize() {
+        if (rawSourceBitmap == null) {
+            val s1 = AppLangs.get(lang1Code)
+            val s2 = AppLangs.get(lang2Code)
+            Toast.makeText(this, dualSlash(s1.pickPhotoFirst, s2.pickPhotoFirst), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val cropped = cropImageView.getCroppedImage()
+        if (cropped == null) {
+            Toast.makeText(this, "Please wait", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        var reqW = 0
+        var reqH = 0
+        if (sizeUnit != "free") {
+            val pair = getTargetPixels()
+            reqW = pair.first
+            reqH = pair.second
+            if (reqW <= 0 || reqH <= 0) {
+                Toast.makeText(this, "Enter valid Width & Height", Toast.LENGTH_SHORT).show()
+                return
+            }
+        }
+
+        val finalBmp = if (sizeUnit != "free" && reqW > 0 && reqH > 0) {
+            Bitmap.createScaledBitmap(cropped, reqW.coerceIn(20, 4096), reqH.coerceIn(20, 4096), true)
+        } else {
+            cropped
+        }
+
+        originalUprightBitmap = finalBmp
+        rawSourceBitmap = finalBmp
+        rotatedBitmap = finalBmp
+        zoomedDisplayBitmap = finalBmp
+        currentAngle = 0f
+        currentZoomPct = 100
+        tvZoomVal.text = "100%"
+        seekRotate.progress = 180
+        tvAngleVal.text = "0°"
+        appliedLockedW = finalBmp.width
+        appliedLockedH = finalBmp.height
+
+        refreshImageViews(finalBmp)
+        tvAppliedBadge.visibility = View.VISIBLE
+        tvAppliedBadge.text = "✓ ${finalBmp.width} × ${finalBmp.height} px (${toBoldSerif("Ready for KB Resize")})"
     }
 
     private fun setupKeyboardScrollHelper() {
@@ -638,136 +695,6 @@ class MainActivity : AppCompatActivity() {
         return if (lang1Code == lang2Code || s1 == s2) s1 else "$s1 / $s2"
     }
 
-    private fun textFor(code: String, key: String): String {
-        return when (key) {
-            "photoUpload" -> when (code) {
-                "hi" -> "फोटो अपलोड"
-                "bn" -> "ফটো আপলোড"
-                "mr" -> "फोटो अपलोड"
-                "te" -> "ఫోటో అప్‌లోడ్"
-                "ta" -> "புகைப்படம் பதிவேற்று"
-                "gu" -> "ફોટો અપલોડ"
-                "kn" -> "ಫೋಟೋ ಅಪ್‌ಲೋಡ್"
-                "ml" -> "ഫോട്ടോ അപ്‌ലോഡ്"
-                "pa" -> "ਫੋਟੋ ਅੱਪਲੋਡ"
-                "or" -> "ଫଟୋ ଅପଲୋଡ୍"
-                "ur" -> "فوٹو اپ لوڈ"
-                "es" -> "Subir Foto"
-                "ar" -> "رفع صورة"
-                "fr" -> "Photo Upload"
-                else -> "Photo Upload"
-            }
-            "bgRemove" -> when (code) {
-                "hi" -> "बैकग्राउंड रिमूव"
-                "bn" -> "ব্যাকগ্রাউন্ড রিমুভ"
-                "mr" -> "बॅकग्राउंड रिमूव्ह"
-                "te" -> "బ్యాక్‌గ్రౌండ్ తొలగించు"
-                "ta" -> "பின்னணி நீக்கு"
-                "gu" -> "બેકગ્રાઉન્ડ રિમૂવ"
-                "kn" -> "ಹಿನ್ನೆಲೆ ತೆಗೆ"
-                "ml" -> "പശ്ചാത്തലം നീക്കുക"
-                "pa" -> "ਬੈਕਗ੍ਰਾਊਂਡ ਹਟਾਓ"
-                "or" -> "ବ୍ୟାକଗ୍ରାଉଣ୍ଡ ହଟାନ୍ତୁ"
-                "ur" -> "بیک گراؤنڈ ہٹائیں"
-                "es" -> "Quitar Fondo"
-                "ar" -> "إزالة الخلفية"
-                "fr" -> "Supprimer Fond"
-                else -> "Background Remove"
-            }
-            "chooseLang" -> when (code) {
-                "hi" -> "भाषा चुनें"
-                "bn" -> "ভাষা নির্বাচন করুন"
-                "mr" -> "भाषा निवडा"
-                "te" -> "భాష ఎంచుకోండి"
-                "ta" -> "மொழியைத் தேர்ந்தெடு"
-                "gu" -> "ભાષા પસંદ કરો"
-                "kn" -> "ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ"
-                "ml" -> "ഭാഷ തിരഞ്ഞെടുക്കുക"
-                "pa" -> "ਭਾਸ਼ਾ ਚੁਣੋ"
-                "or" -> "ଭାଷା ବାଛନ୍ତୁ"
-                "ur" -> "زبان منتخب کریں"
-                "es" -> "Elegir Idioma"
-                "ar" -> "اختر اللغة"
-                "fr" -> "Choisir Langue"
-                else -> "Choose Language"
-            }
-            "crop" -> when (code) {
-                "hi", "mr" -> "क्रॉप"
-                "bn" -> "ক্রপ"
-                "gu" -> "ક્રોપ"
-                "pa" -> "ਕ੍ਰੌਪ"
-                "es" -> "Recortar"
-                else -> "Crop"
-            }
-            "size" -> when (code) {
-                "hi" -> "साइज़"
-                "mr" -> "साईझ"
-                "bn" -> "সাইজ"
-                "gu" -> "સાઈઝ"
-                "pa" -> "ਸਾਈਜ਼"
-                "es" -> "Tamaño"
-                else -> "Size"
-            }
-            "width" -> when (code) {
-                "hi", "mr" -> "चौड़ाई"
-                "bn" -> "প্রস্থ"
-                "gu" -> "પહોળાઈ"
-                "pa" -> "ਚੌੜਾਈ"
-                "es" -> "Ancho"
-                else -> "Width"
-            }
-            "height" -> when (code) {
-                "hi", "mr" -> "लंबाई"
-                "bn" -> "উচ্চতা"
-                "gu" -> "ઊંચાઈ"
-                "pa" -> "ਲੰਬਾਈ"
-                "es" -> "Alto"
-                else -> "Height"
-            }
-            "dpi" -> when (code) {
-                "hi", "mr" -> "डीपीआई"
-                else -> "DPI"
-            }
-            "kb" -> when (code) {
-                "hi" -> "साइज़ KB"
-                "mr" -> "साईझ KB"
-                "bn" -> "সাইজ KB"
-                "gu" -> "સાઈઝ KB"
-                "pa" -> "ਸਾਈਜ਼ KB"
-                else -> "Target KB"
-            }
-            "apply" -> when (code) {
-                "hi" -> "लागू करें"
-                "mr" -> "लागू करा"
-                "bn" -> "প্রয়োগ করুন"
-                "gu" -> "લાગુ કરો"
-                "pa" -> "ਲਾਗੂ ਕਰੋ"
-                "es" -> "Aplicar"
-                else -> "Apply"
-            }
-            "cancel" -> when (code) {
-                "hi" -> "रद्द करें"
-                "mr" -> "रद्द करा"
-                "bn" -> "বাতিল"
-                "gu" -> "રદ કરો"
-                "pa" -> "ਰੱਦ ਕਰੋ"
-                "es" -> "Cancelar"
-                else -> "Cancel"
-            }
-            "galleryBg" -> when (code) {
-                "hi" -> "गैलरी से बैकग्राउंड चुनें"
-                "mr" -> "गॅलरीतून बॅकग्राउंड निवडा"
-                "es" -> "Fondo de Galería"
-                else -> "Gallery Background"
-            }
-            "permNeed" -> when (code) {
-                "hi" -> "सेव करने के लिए स्टोरेज अनुमति दें"
-                else -> "Storage permission needed"
-            }
-            else -> ""
-        }
-    }
-
     private fun applyDualLanguage() {
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
@@ -777,25 +704,28 @@ class MainActivity : AppCompatActivity() {
         tvTitle.text = dualSlash(s1.appTitle, s2.appTitle)
         tvBtnGallery.text = dualLine(s1.gallery, s2.gallery)
         tvBtnCamera.text = dualLine(s1.camera, s2.camera)
-        tvBtnBgStudio.text = dualLine(textFor(lang1Code, "bgRemove"), textFor(lang2Code, "bgRemove"))
+        tvBtnBgStudio.text = dualLine(s1.bgRemove, s2.bgRemove)
 
-        tvUploadHint.text = dualLine(textFor(lang1Code, "photoUpload"), textFor(lang2Code, "photoUpload"))
+        tvUploadHint.text = dualLine(s1.photoUpload, s2.photoUpload)
         btnPickGalleryEmpty.text = dualLine(s1.gallery, s2.gallery)
         btnCaptureCameraEmpty.text = dualLine(s1.camera, s2.camera)
 
-        btnModeCrop.text = dualSlash(textFor(lang1Code, "crop"), textFor(lang2Code, "crop"))
-        btnModeSize.text = dualSlash(textFor(lang1Code, "size"), textFor(lang2Code, "size")) + " (${toBoldSerif(sizeUnit)})"
+        chipFree.text = dualSlash(s1.free, s2.free)
+        etWidth.hint = dualSlash(s1.width, s2.width) + " ($sizeUnit)"
+        etHeight.hint = dualSlash(s1.height, s2.height) + " ($sizeUnit)"
+        btnApplySize.text = "✓ " + dualSlash(s1.apply, s2.apply)
 
-        etWidth.hint = dualSlash(textFor(lang1Code, "width"), textFor(lang2Code, "width")) + " ($sizeUnit)"
-        etHeight.hint = dualSlash(textFor(lang1Code, "height"), textFor(lang2Code, "height")) + " ($sizeUnit)"
-        tvDpiLabel.text = dualLine(textFor(lang1Code, "dpi"), textFor(lang2Code, "dpi"))
-        tvTargetKbLabel.text = dualLine(textFor(lang1Code, "kb"), textFor(lang2Code, "kb"))
+        tvDpiLabel.text = dualLine(s1.dpi, s2.dpi)
+        tvTargetKbLabel.text = dualLine(s1.kb, s2.kb)
 
         btnSaveJpg.text = dualLine(s1.saveJpg, s2.saveJpg)
         btnSavePdf.text = dualLine(s1.savePdf, s2.savePdf)
     }
 
+    // Choose Language Dialog with Left/Right Tabs + Instant Search Box + 36 Languages!
     private fun showChooseLanguageDialog() {
+        val s1 = AppLangs.get(lang1Code)
+        val s2 = AppLangs.get(lang2Code)
         val dp = resources.displayMetrics.density
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -826,19 +756,36 @@ class MainActivity : AppCompatActivity() {
         topRow.addView(btnRight)
         container.addView(topRow)
 
-        val langNames = allLangs.map { it.name }
-        val listView = ListView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (270 * dp).toInt()).apply {
+        val searchInput = EditText(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (42 * dp).toInt()).apply {
                 topMargin = (8 * dp).toInt()
             }
+            background = ContextCompat.getDrawable(this@MainActivity, android.R.drawable.edit_text)
+            hint = "🔍 Search language / भाषा खोजें..."
+            textSize = 13.5f
+            setSingleLine(true)
+            setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
+        }
+        container.addView(searchInput)
+
+        val displayedLangs = AppLangs.all.toMutableList()
+        val listAdapter = ArrayAdapter(
+            this@MainActivity,
+            android.R.layout.simple_list_item_single_choice,
+            displayedLangs.map { it.name }.toMutableList()
+        )
+        val listView = ListView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (260 * dp).toInt()).apply {
+                topMargin = (6 * dp).toInt()
+            }
             choiceMode = ListView.CHOICE_MODE_SINGLE
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_list_item_single_choice, langNames)
+            adapter = listAdapter
         }
         container.addView(listView)
 
         fun refreshTabs() {
-            val n1 = allLangs.firstOrNull { it.code == lang1Code }?.name ?: "English"
-            val n2 = allLangs.firstOrNull { it.code == lang2Code }?.name ?: "हिन्दी (Hindi)"
+            val n1 = AppLangs.all.firstOrNull { it.code == lang1Code }?.name ?: "English"
+            val n2 = AppLangs.all.firstOrNull { it.code == lang2Code }?.name ?: "हिन्दी (Hindi)"
             btnLeft.text = n1
             btnRight.text = n2
 
@@ -850,10 +797,35 @@ class MainActivity : AppCompatActivity() {
             btnRight.setTextColor(if (!editingLeft) Color.WHITE else Color.parseColor("#0F172A"))
 
             val selCode = if (editingLeft) lang1Code else lang2Code
-            val idx = allLangs.indexOfFirst { it.code == selCode }.coerceAtLeast(0)
-            listView.setItemChecked(idx, true)
-            listView.smoothScrollToPosition(idx)
+            val idx = displayedLangs.indexOfFirst { it.code == selCode }
+            listView.clearChoices()
+            if (idx >= 0) {
+                listView.setItemChecked(idx, true)
+                listView.smoothScrollToPosition(idx)
+            }
+            listAdapter.notifyDataSetChanged()
         }
+
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val q = s.toString().trim().lowercase(Locale.ROOT)
+                val filtered = if (q.isEmpty()) {
+                    AppLangs.all
+                } else {
+                    AppLangs.all.filter {
+                        it.name.lowercase(Locale.ROOT).contains(q) ||
+                            it.code.lowercase(Locale.ROOT).contains(q)
+                    }
+                }
+                displayedLangs.clear()
+                displayedLangs.addAll(filtered)
+                listAdapter.clear()
+                listAdapter.addAll(filtered.map { it.name })
+                refreshTabs()
+            }
+        })
 
         btnLeft.setOnClickListener {
             editingLeft = true
@@ -864,8 +836,15 @@ class MainActivity : AppCompatActivity() {
             refreshTabs()
         }
 
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(dualSlash(s1.chooseLang, s2.chooseLang))
+            .setView(container)
+            .setPositiveButton("OK", null)
+            .create()
+
         listView.setOnItemClickListener { _, _, position, _ ->
-            val chosen = allLangs[position].code
+            if (position !in displayedLangs.indices) return@setOnItemClickListener
+            val chosen = displayedLangs[position].code
             if (editingLeft) {
                 lang1Code = chosen
                 prefs.edit().putString("lang1", chosen).apply()
@@ -875,35 +854,11 @@ class MainActivity : AppCompatActivity() {
             }
             refreshTabs()
             applyDualLanguage()
+            dialog.setTitle(dualSlash(AppLangs.get(lang1Code).chooseLang, AppLangs.get(lang2Code).chooseLang))
         }
 
         refreshTabs()
-
-        AlertDialog.Builder(this)
-            .setTitle(dualSlash(textFor(lang1Code, "chooseLang"), textFor(lang2Code, "chooseLang")))
-            .setView(container)
-            .setPositiveButton("OK", null)
-            .show()
-    }
-
-    private fun updateModeVisibility() {
-        val hasPhoto = rawSourceBitmap != null
-        layoutSizePanel.visibility = if (isSizeMode) View.VISIBLE else View.GONE
-        ivLiveRotate.visibility = View.GONE
-
-        if (!hasPhoto) {
-            layoutPlaceholder.visibility = View.VISIBLE
-            cropImageView.visibility = View.GONE
-            return
-        }
-
-        layoutPlaceholder.visibility = View.GONE
-        cropImageView.visibility = View.VISIBLE
-        if (!isSizeMode) {
-            cropImageView.setFixedAspectRatio(false)
-        } else {
-            applyCropperAspectRatio()
-        }
+        dialog.show()
     }
 
     private fun applyCropperAspectRatio() {
@@ -932,7 +887,7 @@ class MainActivity : AppCompatActivity() {
         tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
         progressOverlay.visibility = View.VISIBLE
         Thread {
-            val bmp = decodeScaledBitmapFromUri(uri, 2200)
+            val bmp = decodeScaledBitmapFromUri(uri, 2000)
             runOnUiThread {
                 progressOverlay.visibility = View.GONE
                 if (bmp == null) {
@@ -943,6 +898,9 @@ class MainActivity : AppCompatActivity() {
                 rawSourceBitmap = bmp
                 rotatedBitmap = bmp
                 zoomedDisplayBitmap = bmp
+                appliedLockedW = 0
+                appliedLockedH = 0
+                tvAppliedBadge.visibility = View.GONE
                 currentAngle = 0f
                 currentZoomPct = 100
                 tvZoomVal.text = "100%"
@@ -954,8 +912,13 @@ class MainActivity : AppCompatActivity() {
                     etHeight.setText(bmp.height.toString())
                     suppressDimWatch = false
                 }
+                layoutPlaceholder.visibility = View.GONE
                 refreshImageViews(bmp)
-                updateModeVisibility()
+                if (sizeUnit == "free") {
+                    cropImageView.setFixedAspectRatio(false)
+                } else {
+                    applyCropperAspectRatio()
+                }
             }
         }.start()
     }
@@ -1075,6 +1038,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showVisualColorBgDialog(fg: Bitmap) {
+        val s1 = AppLangs.get(lang1Code)
+        val s2 = AppLangs.get(lang2Code)
         val dp = resources.displayMetrics.density
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1170,7 +1135,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(row2)
 
         val galleryBtn = MaterialButton(this).apply {
-            text = dualSlash(textFor(lang1Code, "galleryBg"), textFor(lang2Code, "galleryBg"))
+            text = dualSlash(s1.galleryBg, s2.galleryBg)
             setOnClickListener {
                 pickBgPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
@@ -1178,12 +1143,12 @@ class MainActivity : AppCompatActivity() {
         root.addView(galleryBtn)
 
         AlertDialog.Builder(this)
-            .setTitle(dualSlash(textFor(lang1Code, "bgRemove"), textFor(lang2Code, "bgRemove")))
+            .setTitle(dualSlash(s1.bgRemove, s2.bgRemove))
             .setView(root)
-            .setPositiveButton(dualSlash(textFor(lang1Code, "apply"), textFor(lang2Code, "apply"))) { _, _ ->
+            .setPositiveButton(dualSlash(s1.apply, s2.apply)) { _, _ ->
                 bgEditedBitmap?.let { applyNewBgToEditor(it) }
             }
-            .setNegativeButton(dualSlash(textFor(lang1Code, "cancel"), textFor(lang2Code, "cancel")), null)
+            .setNegativeButton(dualSlash(s1.cancel, s2.cancel), null)
             .show()
     }
 
@@ -1282,7 +1247,7 @@ class MainActivity : AppCompatActivity() {
             etTargetKb.setText(MIN_FILE_KB.toString())
             Toast.makeText(this, "Min $MIN_FILE_KB KB", Toast.LENGTH_SHORT).show()
         }
-        if (isSizeMode) {
+        if (sizeUnit != "free") {
             val (w, h) = getTargetPixels()
             if (w <= 0 || h <= 0) {
                 Toast.makeText(this, "Enter valid Width & Height", Toast.LENGTH_SHORT).show()
@@ -1310,8 +1275,13 @@ class MainActivity : AppCompatActivity() {
         val targetKb = (etTargetKb.text.toString().toIntOrNull() ?: 50).coerceAtLeast(MIN_FILE_KB)
         val targetBytes = maxOf(targetKb * 1024L, MIN_FILE_BYTES)
         val dpi = (etDpi.text.toString().toIntOrNull() ?: 300).coerceIn(72, 1200)
-        val (reqW, reqH) = getTargetPixels()
-        val lockExactSize = isSizeMode && reqW > 0 && reqH > 0
+
+        val (reqW, reqH) = when {
+            sizeUnit != "free" -> getTargetPixels()
+            appliedLockedW > 0 && appliedLockedH > 0 -> Pair(appliedLockedW, appliedLockedH)
+            else -> Pair(0, 0)
+        }
+        val lockExactSize = reqW > 0 && reqH > 0
 
         tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
         progressOverlay.visibility = View.VISIBLE
@@ -1652,7 +1622,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(zoomRepeatRunnable)
-        mainHandler.removeCallbacks(zoomApplyRunnable)
         adView?.destroy()
         super.onDestroy()
     }
