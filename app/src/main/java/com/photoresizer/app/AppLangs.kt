@@ -6,40 +6,27 @@ data class AppStrings(
     val appTitle: String,
     val gallery: String,
     val camera: String,
-    val bgStudio: String,
-    val uploadHint: String,
-    val uploadSub: String,
-    val noCrop: String,
-    val freeCrop: String,
-    val allSizes: String,
-    val angle: String,
-    val zoom: String,
-    val widthHint: String,
-    val heightHint: String,
-    val dpiLabel: String,
-    val targetKb: String,
+    val bgRemove: String,
+    val photoUpload: String,
+    val chooseLang: String,
+    val free: String,
+    val width: String,
+    val height: String,
+    val dpi: String,
+    val kb: String,
+    val apply: String,
+    val cancel: String,
     val saveJpg: String,
     val savePdf: String,
-    val presetCustom: String,
-    val presetMobile: String,
-    val presetTablet: String,
-    val presetDesktop: String,
-    val presetPassport: String,
-    val presetSignature: String,
-    val infoCustom: String,
-    val infoMobile: String,
-    val infoTablet: String,
-    val infoDesktop: String,
-    val infoPassport: String,
-    val infoSignature: String,
-    val pickLangTitle: String,
+    val galleryBg: String,
     val pickPhotoFirst: String,
     val processing: String,
     val removingBg: String
 )
 
 object AppLangs {
-    val secondaryList = listOf(
+    val all = listOf(
+        LangItem("en", "English"),
         LangItem("hi", "हिन्दी (Hindi)"),
         LangItem("bn", "বাংলা (Bengali)"),
         LangItem("mr", "मराठी (Marathi)"),
@@ -51,201 +38,79 @@ object AppLangs {
         LangItem("pa", "ਪੰਜਾਬੀ (Punjabi)"),
         LangItem("or", "ଓଡ଼ିଆ (Odia)"),
         LangItem("ur", "اردو (Urdu)"),
+        LangItem("as", "অসমীয়া (Assamese)"),
+        LangItem("ne", "नेपाली (Nepali)"),
+        LangItem("sa", "संस्कृतम् (Sanskrit)"),
         LangItem("es", "Español (Spanish)"),
+        LangItem("fr", "Français (French)"),
+        LangItem("de", "Deutsch (German)"),
+        LangItem("it", "Italiano (Italian)"),
+        LangItem("pt", "Português (Portuguese)"),
+        LangItem("ru", "Русский (Russian)"),
         LangItem("ar", "العربية (Arabic)"),
-        LangItem("fr", "Français (French)")
+        LangItem("zh", "中文 (Chinese)"),
+        LangItem("ja", "日本語 (Japanese)"),
+        LangItem("ko", "한국어 (Korean)"),
+        LangItem("id", "Bahasa Indonesia"),
+        LangItem("ms", "Bahasa Melayu"),
+        LangItem("tr", "Türkçe (Turkish)"),
+        LangItem("vi", "Tiếng Việt"),
+        LangItem("th", "ไทย (Thai)"),
+        LangItem("fa", "فارسی (Persian)"),
+        LangItem("pl", "Polski (Polish)"),
+        LangItem("uk", "Українська (Ukrainian)"),
+        LangItem("nl", "Nederlands (Dutch)"),
+        LangItem("sw", "Kiswahili (Swahili)"),
+        LangItem("fil", "Filipino (Tagalog)")
     )
 
     private val en = AppStrings(
-        appTitle = "Photo Resizer",
-        gallery = "Gallery",
-        camera = "Camera",
-        bgStudio = "BG Remove",
-        uploadHint = "Upload Photo or Capture from Camera",
-        uploadSub = "No-Crop Zoom, 8-Side Crop, All Sizes, DPI, KB & BG Studio",
-        noCrop = "No Crop",
-        freeCrop = "Free Crop",
-        allSizes = "All Sizes",
-        angle = "Rotate",
-        zoom = "Zoom",
-        widthHint = "Width (px)",
-        heightHint = "Height (px)",
-        dpiLabel = "DPI",
-        targetKb = "Target KB",
-        saveJpg = "Save JPG",
-        savePdf = "Save PDF",
-        presetCustom = "Custom",
-        presetMobile = "Mobile",
-        presetTablet = "Tablet",
-        presetDesktop = "Window/PC",
-        presetPassport = "Passport",
-        presetSignature = "Sign",
-        infoCustom = "Custom Size: Enter any Width × Height in pixels.",
-        infoMobile = "Mobile Screen (1080×1920 px): Fits full vertical Phone/Mobile screen (9:16).",
-        infoTablet = "Tablet Screen (1536×2048 px): Fits medium/large Tablet & iPad screen (3:4).",
-        infoDesktop = "Desktop / Window Screen (1920×1080 px): Fits Computer / Laptop Window screen (16:9).",
-        infoPassport = "Passport Size (413×531 px @ 300 DPI): Standard 3.5×4.5 cm govt form photo.",
-        infoSignature = "Signature Size (300×100 px): Best for online exam form signature.",
-        pickLangTitle = "Choose 2nd Language (English + Local)",
-        pickPhotoFirst = "Please upload or capture a photo first",
-        processing = "Resizing & optimizing photo...",
-        removingBg = "Removing background (1st time needs internet)..."
+        appTitle = "Photo Resizer", gallery = "Gallery", camera = "Camera", bgRemove = "Background Remove",
+        photoUpload = "Photo Upload", chooseLang = "Choose Language", free = "Free",
+        width = "Width", height = "Height", dpi = "DPI", kb = "Target KB",
+        apply = "Apply", cancel = "Cancel", saveJpg = "Save JPG", savePdf = "Save PDF",
+        galleryBg = "Gallery Background", pickPhotoFirst = "Please upload photo first",
+        processing = "Processing...", removingBg = "Removing background..."
     )
 
-    private val hi = AppStrings(
-        appTitle = "फोटो रिसाइज़र",
-        gallery = "गैलरी",
-        camera = "कैमरा",
-        bgStudio = "बैकग्राउंड",
-        uploadHint = "फोटो अपलोड करें या कैमरे से खींचें",
-        uploadSub = "बिना क्रॉप ज़ूम, 8-साइड क्रॉप, सभी साइज़, DPI, KB और BG",
-        noCrop = "बिना क्रॉप",
-        freeCrop = "फ्री क्रॉप",
-        allSizes = "सभी साइज़",
-        angle = "घुमाएं",
-        zoom = "ज़ूम",
-        widthHint = "चौड़ाई (px)",
-        heightHint = "लंबाई (px)",
-        dpiLabel = "DPI",
-        targetKb = "साइज़ (KB)",
-        saveJpg = "JPG सेव",
-        savePdf = "PDF सेव",
-        presetCustom = "कस्टम",
-        presetMobile = "मोबाइल",
-        presetTablet = "टैबलेट",
-        presetDesktop = "विंडो/PC",
-        presetPassport = "पासपोर्ट",
-        presetSignature = "हस्ताक्षर",
-        infoCustom = "कस्टम साइज़: अपनी मर्ज़ी की चौड़ाई × लंबाई लिखें।",
-        infoMobile = "मोबाइल स्क्रीन (1080×1920 px): यह मोबाइल फोन की पूरी स्क्रीन (9:16) के हिसाब से है।",
-        infoTablet = "टैबलेट स्क्रीन (1536×2048 px): यह टैबलेट और बड़े पैड स्क्रीन (3:4) के हिसाब से है।",
-        infoDesktop = "डेस्कटॉप / विंडो स्क्रीन (1920×1080 px): यह कंप्यूटर और लैपटॉप विंडो (16:9) के हिसाब से होता है।",
-        infoPassport = "पासपोर्ट फोटो (413×531 px @ 300 DPI): सरकारी फॉर्म और पासपोर्ट के लिए।",
-        infoSignature = "हस्ताक्षर साइज़ (300×100 px): ऑनलाइन फॉर्म में सिग्नेचर के लिए।",
-        pickLangTitle = "अपनी दूसरी भाषा चुनें (English + आपकी भाषा)",
-        pickPhotoFirst = "कृपया पहले गैलरी या कैमरे से फोटो चुनें",
-        processing = "फोटो रिसाइज़ हो रही है...",
-        removingBg = "बैकग्राउंड हट रहा है (पहली बार इंटरनेट ज़रूरी)..."
+    private val map = mapOf(
+        "en" to en,
+        "hi" to AppStrings("फोटो रिसाइज़र", "गैलरी", "कैमरा", "बैकग्राउंड रिमूव", "फोटो अपलोड", "भाषा चुनें", "फ्री", "चौड़ाई", "लंबाई", "डीपीआई", "साइज़ KB", "लागू करें", "रद्द करें", "JPG सेव", "PDF सेव", "गैलरी बैकग्राउंड", "पहले फोटो चुनें", "प्रोसेस हो रहा है...", "बैकग्राउंड हट रहा है..."),
+        "bn" to AppStrings("ফটো রিসাইজার", "গ্যালারি", "ক্যামেরা", "ব্যাকগ্রাউন্ড রিমুভ", "ফটো আপলোড", "ভাষা নির্বাচন করুন", "ফ্রি", "প্রস্থ", "উচ্চতা", "DPI", "সাইজ KB", "প্রয়োগ", "বাতিল", "JPG সেভ", "PDF সেভ", "গ্যালারি ব্যাকগ্রাউন্ড", "আগে ছবি নির্বাচন করুন", "প্রসেসিং...", "ব্যাকগ্রাউন্ড সরানো হচ্ছে..."),
+        "mr" to AppStrings("फोटो रिसाइझर", "गॅलरी", "कॅमेरा", "बॅकग्राउंड रिमूव्ह", "फोटो अपलोड", "भाषा निवडा", "फ्री", "रुंदी", "उंची", "डीपीआई", "साईझ KB", "लागू करा", "रद्द करा", "JPG सेव्ह", "PDF सेव्ह", "गॅलरी बॅकग्राउंड", "आधी फोटो निवडा", "प्रक्रिया सुरू...", "बॅकग्राउंड हटवत आहे..."),
+        "te" to AppStrings("ఫోటో రీసైజర్", "గ్యాలరీ", "కెమెరా", "బ్యాక్‌గ్రౌండ్ తొలగించు", "ఫోటో అప్‌లోడ్", "భాష ఎంచుకోండి", "ఫ్రీ", "వెడల్పు", "ఎత్తు", "DPI", "సైజ్ KB", "వర్తించు", "రద్దు", "JPG సేవ్", "PDF సేవ్", "గ్యాలరీ బ్యాక్‌గ్రౌండ్", "ముందు ఫోటో ఎంచుకోండి", "ప్రాసెసింగ్...", "బ్యాక్‌గ్రౌండ్ తొలగిస్తోంది..."),
+        "ta" to AppStrings("போட்டோ ரீசைசர்", "கேலரி", "கேமரா", "பின்னணி நீக்கு", "புகைப்படம் பதிவேற்று", "மொழி தேர்வு", "ஃப்ரீ", "அகலம்", "உயரம்", "DPI", "அளவு KB", "பயன்படுத்து", "ரத்து", "JPG சேமி", "PDF சேமி", "கேலரி பின்னணி", "முதலில் படம் தேர்ந்தெடுக்கவும்", "செயலாக்குகிறது...", "பின்னணி நீக்குகிறது..."),
+        "gu" to AppStrings("ફોટો રીસાઈઝર", "ગેલેરી", "કેમેરા", "બેકગ્રાઉન્ડ રિમૂવ", "ફોટો અપલોડ", "ભાષા પસંદ કરો", "ફ્રી", "પહોળાઈ", "ઊંચાઈ", "DPI", "સાઈઝ KB", "લાગુ કરો", "રદ કરો", "JPG સેવ", "PDF સેવ", "ગેલેરી બેકગ્રાઉન્ડ", "પહેલા ફોટો પસંદ કરો", "પ્રોસેસિંગ...", "બેકગ્રાઉન્ડ દૂર થાય છે..."),
+        "kn" to AppStrings("ಫೋಟೋ ರೀಸೈಜರ್", "ಗ್ಯಾಲರಿ", "ಕ್ಯಾಮೆರಾ", "ಹಿನ್ನೆಲೆ ತೆಗೆ", "ಫೋಟೋ ಅಪ್‌ಲೋಡ್", "ಭಾಷೆ ಆಯ್ಕೆ", "ಫ್ರೀ", "ಅಗಲ", "ಎತ್ತರ", "DPI", "ಗಾತ್ರ KB", "ಅನ್ವಯಿಸು", "ರದ್ದು", "JPG ಉಳಿಸಿ", "PDF ಉಳಿಸಿ", "ಗ್ಯಾಲರಿ ಹಿನ್ನೆಲೆ", "ಮೊದಲು ಫೋಟೋ ಆಯ್ಕೆಮಾಡಿ", "ಪ್ರಕ್ರಿಯೆ...", "ಹಿನ್ನೆಲೆ ತೆಗೆಯುತ್ತಿದೆ..."),
+        "ml" to AppStrings("ഫോട്ടോ റീസൈസർ", "ഗാലറി", "ക്യാമറ", "പശ്ചാത്തലം നീക്കുക", "ഫോട്ടോ അപ്‌ലോഡ്", "ഭാഷ തിരഞ്ഞെടുക്കുക", "ഫ്രീ", "വീതി", "ഉയരം", "DPI", "സൈസ് KB", "പ്രയോഗിക്കുക", "റദ്ദാക്കുക", "JPG സേവ്", "PDF സേവ്", "ഗാലറി പശ്ചാത്തലം", "ആദ്യം ഫോട്ടോ തിരഞ്ഞെടുക്കുക", "പ്രോസസ്സിംഗ്...", "പശ്ചാത്തലം നീക്കുന്നു..."),
+        "pa" to AppStrings("ਫੋਟੋ ਰੀਸਾਈਜ਼ਰ", "ਗੈਲਰੀ", "ਕੈਮਰਾ", "ਬੈਕਗ੍ਰਾਊਂਡ ਹਟਾਓ", "ਫੋਟੋ ਅੱਪਲੋਡ", "ਭਾਸ਼ਾ ਚੁਣੋ", "ਫ੍ਰੀ", "ਚੌੜਾਈ", "ਉਚਾਈ", "DPI", "ਸਾਈਜ਼ KB", "ਲਾਗੂ ਕਰੋ", "ਰੱਦ ਕਰੋ", "JPG ਸੇਵ", "PDF ਸੇਵ", "ਗੈਲਰੀ ਬੈਕਗ੍ਰਾਊਂਡ", "ਪਹਿਲਾਂ ਫੋਟੋ ਚੁਣੋ", "ਪ੍ਰੋਸੈਸ ਹੋ ਰਿਹਾ ਹੈ...", "ਬੈਕਗ੍ਰਾਊਂਡ ਹਟ ਰਿਹਾ ਹੈ..."),
+        "or" to AppStrings("ଫଟୋ ରିସାଇଜର୍", "ଗ୍ୟାଲେରୀ", "କ୍ୟାମେରା", "ବ୍ୟାକଗ୍ରାଉଣ୍ଡ ହଟାନ୍ତୁ", "ଫଟୋ ଅପଲୋଡ୍", "ଭାଷା ବାଛନ୍ତୁ", "ଫ୍ରି", "ପ୍ରସ୍ଥ", "ଉଚ୍ଚତା", "DPI", "ସାଇଜ୍ KB", "ଲାଗୁ କରନ୍ତୁ", "ବାତିଲ୍", "JPG ସେଭ୍", "PDF ସେଭ୍", "ଗ୍ୟାଲେରୀ ବ୍ୟାକଗ୍ରାଉଣ୍ଡ", "ପ୍ରଥମେ ଫଟୋ ବାଛନ୍ତୁ", "ପ୍ରୋସେସିଂ...", "ବ୍ୟାକଗ୍ରାଉଣ୍ଡ ହଟୁଛି..."),
+        "ur" to AppStrings("فوٹو ری سائزر", "گیلری", "کیمرہ", "بیک گراؤنڈ ہٹائیں", "فوٹو اپ لوڈ", "زبان منتخب کریں", "فری", "چوڑائی", "اونچائی", "DPI", "سائز KB", "لاگو کریں", "منسوخ", "JPG محفوظ", "PDF محفوظ", "گیلری بیک گراؤنڈ", "پہلے تصویر منتخب کریں", "پراسیسنگ...", "بیک گراؤنڈ ہٹایا جا رہا ہے..."),
+        "as" to AppStrings("ফটো ৰিছাইজাৰ", "গেলেৰী", "কেমেৰা", "বেকগ্ৰাউণ্ড আঁতৰাওক", "ফটো আপলোড", "ভাষা বাছক", "ফ্ৰী", "প্ৰস্থ", "উচ্চতা", "DPI", "চাইজ KB", "প্ৰয়োগ", "বাতিল", "JPG চেভ", "PDF চেভ", "গেলেৰী বেকগ্ৰাউণ্ড", "প্ৰথমে ফটো বাছক", "প্ৰচেছিং...", "বেকগ্ৰাউণ্ড আঁতৰিছে..."),
+        "ne" to AppStrings("फोटो रिसाइजर", "ग्यालेरी", "क्यामेरा", "ब्याकग्राउन्ड हटाउनुहोस्", "फोटो अपलोड", "भाषा छान्नुहोस्", "फ्री", "चौडाइ", "उचाइ", "DPI", "साइज KB", "लागू गर्नुहोस्", "रद्द", "JPG सेभ", "PDF सेभ", "ग्यालेरी ब्याकग्राउन्ड", "पहिले फोटो छान्नुहोस्", "प्रोसेस हुँदै...", "ब्याकग्राउन्ड हट्दै..."),
+        "sa" to AppStrings("चित्रपरिमितिः", "चित्रसंग्रहः", "चित्रयन्त्रम्", "पृष्ठभूमिं हरतु", "चित्रं अपलोड्", "भाषां चिनोतु", "मुक्तम्", "विस्तारः", "उच्चता", "DPI", "परिमाणं KB", "प्रयोजयतु", "निरस्यतु", "JPG रक्षतु", "PDF रक्षतु", "संग्रहपृष्ठभूमिः", "प्रथमं चित्रं चिनोतु", "प्रक्रिया...", "पृष्ठभूमिः ह्रियते..."),
+        "es" to AppStrings("Editor de Fotos", "Galería", "Cámara", "Quitar Fondo", "Subir Foto", "Elegir Idioma", "Libre", "Ancho", "Alto", "DPI", "Tamaño KB", "Aplicar", "Cancelar", "Guardar JPG", "Guardar PDF", "Fondo Galería", "Elige una foto primero", "Procesando...", "Quitando fondo..."),
+        "fr" to AppStrings("Redimensionneur", "Galerie", "Caméra", "Supprimer Fond", "Importer Photo", "Choisir Langue", "Libre", "Largeur", "Hauteur", "DPI", "Taille KB", "Appliquer", "Annuler", "Enreg. JPG", "Enreg. PDF", "Fond Galerie", "Choisissez une photo", "Traitement...", "Suppression du fond..."),
+        "de" to AppStrings("Foto-Größenänderer", "Galerie", "Kamera", "Hintergrund entf.", "Foto hochladen", "Sprache wählen", "Frei", "Breite", "Höhe", "DPI", "Ziel KB", "Anwenden", "Abbrechen", "JPG speichern", "PDF speichern", "Galerie-Hintergrund", "Bitte Foto wählen", "Verarbeitung...", "Hintergrund wird entfernt..."),
+        "it" to AppStrings("Ridimensiona Foto", "Galleria", "Fotocamera", "Rimuovi Sfondo", "Carica Foto", "Scegli Lingua", "Libero", "Larghezza", "Altezza", "DPI", "Dim. KB", "Applica", "Annulla", "Salva JPG", "Salva PDF", "Sfondo Galleria", "Scegli prima una foto", "Elaborazione...", "Rimozione sfondo..."),
+        "pt" to AppStrings("Redimensionar Foto", "Galeria", "Câmera", "Remover Fundo", "Enviar Foto", "Escolher Idioma", "Livre", "Largura", "Altura", "DPI", "Alvo KB", "Aplicar", "Cancelar", "Salvar JPG", "Salvar PDF", "Fundo Galeria", "Escolha uma foto", "Processando...", "Removendo fundo..."),
+        "ru" to AppStrings("Редактор Фото", "Галерея", "Камера", "Удалить фон", "Загрузить фото", "Выбрать язык", "Своб.", "Ширина", "Высота", "DPI", "Размер KB", "Применить", "Отмена", "Сохр. JPG", "Сохр. PDF", "Фон из галереи", "Сначала выберите фото", "Обработка...", "Удаление фона..."),
+        "ar" to AppStrings("مغير حجم الصور", "المعرض", "الكاميرا", "إزالة الخلفية", "رفع صورة", "اختر اللغة", "حر", "العرض", "الارتفاع", "DPI", "الحجم KB", "تطبيق", "إلغاء", "حفظ JPG", "حفظ PDF", "خلفية من المعرض", "اختر صورة أولاً", "جارٍ المعالجة...", "إزالة الخلفية..."),
+        "zh" to AppStrings("照片缩放器", "相册", "相机", "去除背景", "上传照片", "选择语言", "自由", "宽度", "高度", "DPI", "大小 KB", "应用", "取消", "保存 JPG", "保存 PDF", "相册背景", "请先选择照片", "处理中...", "正在去背景..."),
+        "ja" to AppStrings("写真リサイズ", "ギャラリー", "カメラ", "背景削除", "写真をアップ", "言語を選択", "フリー", "幅", "高さ", "DPI", "サイズ KB", "適用", "キャンセル", "JPG保存", "PDF保存", "背景画像", "先に写真を選択", "処理中...", "背景を削除中..."),
+        "ko" to AppStrings("사진 크기 조절", "갤러리", "카메라", "배경 제거", "사진 업로드", "언어 선택", "자유", "너비", "높이", "DPI", "크기 KB", "적용", "취소", "JPG 저장", "PDF 저장", "갤러리 배경", "먼저 사진을 선택하세요", "처리 중...", "배경 제거 중..."),
+        "id" to AppStrings("Pengubah Ukuran Foto", "Galeri", "Kamera", "Hapus Latar", "Unggah Foto", "Pilih Bahasa", "Bebas", "Lebar", "Tinggi", "DPI", "Target KB", "Terapkan", "Batal", "Simpan JPG", "Simpan PDF", "Latar Galeri", "Pilih foto dulu", "Memproses...", "Menghapus latar..."),
+        "ms" to AppStrings("Pengubah Saiz Foto", "Galeri", "Kamera", "Buang Latar", "Muat Naik Foto", "Pilih Bahasa", "Bebas", "Lebar", "Tinggi", "DPI", "Saiz KB", "Guna", "Batal", "Simpan JPG", "Simpan PDF", "Latar Galeri", "Pilih foto dahulu", "Memproses...", "Membuang latar..."),
+        "tr" to AppStrings("Fotoğraf Boyutlandır", "Galeri", "Kamera", "Arka Plan Sil", "Fotoğraf Yükle", "Dil Seç", "Serbest", "Genişlik", "Yükseklik", "DPI", "Hedef KB", "Uygula", "İptal", "JPG Kaydet", "PDF Kaydet", "Galeri Arka Plan", "Önce fotoğraf seçin", "İşleniyor...", "Arka plan siliniyor..."),
+        "vi" to AppStrings("Đổi Cỡ Ảnh", "Thư viện", "Máy ảnh", "Xóa Nền", "Tải Ảnh Lên", "Chọn Ngôn Ngữ", "Tự do", "Rộng", "Cao", "DPI", "Cỡ KB", "Áp dụng", "Hủy", "Lưu JPG", "Lưu PDF", "Nền Thư Viện", "Chọn ảnh trước", "Đang xử lý...", "Đang xóa nền..."),
+        "th" to AppStrings("ปรับขนาดรูปภาพ", "แกลเลอรี", "กล้อง", "ลบพื้นหลัง", "อัปโหลดรูป", "เลือกภาษา", "อิสระ", "กว้าง", "สูง", "DPI", "ขนาด KB", "ใช้งาน", "ยกเลิก", "บันทึก JPG", "บันทึก PDF", "พื้นหลังแกลเลอรี", "เลือกรูปก่อน", "กำลังประมวลผล...", "กำลังลบพื้นหลัง..."),
+        "fa" to AppStrings("تغییر اندازه عکس", "گالری", "دوربین", "حذف پس‌زمینه", "آپلود عکس", "انتخاب زبان", "آزاد", "عرض", "ارتفاع", "DPI", "حجم KB", "اعمال", "لغو", "ذخیره JPG", "ذخیره PDF", "پس‌زمینه گالری", "ابتدا عکس انتخاب کنید", "در حال پردازش...", "در حال حذف پس‌زمینه..."),
+        "pl" to AppStrings("Zmiana Rozmiaru", "Galeria", "Aparat", "Usuń Tło", "Prześlij Zdjęcie", "Wybierz Język", "Dowolny", "Szer.", "Wys.", "DPI", "Rozm. KB", "Zastosuj", "Anuluj", "Zapisz JPG", "Zapisz PDF", "Tło z Galerii", "Najpierw wybierz zdjęcie", "Przetwarzanie...", "Usuwanie tła..."),
+        "uk" to AppStrings("Редактор Фото", "Галерея", "Камера", "Видалити фон", "Завантажити фото", "Вибрати мову", "Вільн.", "Ширина", "Висота", "DPI", "Розмір KB", "Застосувати", "Скасувати", "Збер. JPG", "Збер. PDF", "Фон з галереї", "Спочатку виберіть фото", "Обробка...", "Видалення фону..."),
+        "nl" to AppStrings("Foto Verkleiner", "Galerij", "Camera", "Achtergrond weg", "Foto Uploaden", "Kies Taal", "Vrij", "Breedte", "Hoogte", "DPI", "Doel KB", "Toepassen", "Annuleren", "JPG Opslaan", "PDF Opslaan", "Galerij Achtergrond", "Kies eerst een foto", "Verwerken...", "Achtergrond verwijderen..."),
+        "sw" to AppStrings("Kibadili Picha", "Galari", "Kamera", "Ondoa Mandhari", "Pakia Picha", "Chagua Lugha", "Huru", "Upana", "Urefu", "DPI", "Ukubwa KB", "Tumia", "Ghairi", "Hifadhi JPG", "Hifadhi PDF", "Mandhari ya Galari", "Chagua picha kwanza", "Inachakata...", "Inaondoa mandhari..."),
+        "fil" to AppStrings("Photo Resizer", "Gallery", "Camera", "Tanggalin ang BG", "Mag-upload", "Piliin ang Wika", "Free", "Lapad", "Taas", "DPI", "Target KB", "I-apply", "Kanselahin", "I-save JPG", "I-save PDF", "Gallery Background", "Pumili muna ng litrato", "Pinoproseso...", "Tinatanggal ang BG...")
     )
 
-    private val bn = en.copy(
-        appTitle = "ফটো রিসাইজার", gallery = "গ্যালারি", camera = "ক্যামেরা", bgStudio = "ব্যাকগ্রাউন্ড",
-        noCrop = "নো ক্রপ", freeCrop = "ফ্রি ক্রপ", allSizes = "সব সাইজ", angle = "ঘোরান", zoom = "জুম",
-        saveJpg = "JPG সেভ", savePdf = "PDF সেভ", presetMobile = "মোবাইল", presetTablet = "ট্যাবলেট",
-        presetDesktop = "উইন্ডো/PC", infoMobile = "মোবাইল স্ক্রিন (1080×1920): মোবাইল স্ক্রিন অনুযায়ী।",
-        infoTablet = "ট্যাবলেট স্ক্রিন (1536×2048): ট্যাবলেট স্ক্রিন অনুযায়ী।",
-        infoDesktop = "ডেস্কটপ / উইন্ডো (1920×1080): কম্পিউটার উইন্ডো স্ক্রিন অনুযায়ী।"
-    )
-
-    private val mr = en.copy(
-        appTitle = "फोटो रिसाइझर", gallery = "गॅलरी", camera = "कॅमेरा", bgStudio = "बॅकग्राउंड",
-        noCrop = "नो क्रॉप", freeCrop = "फ्री क्रॉप", allSizes = "सर्व साईझ", angle = "फिरवा", zoom = "झूम",
-        saveJpg = "JPG सेव्ह", savePdf = "PDF सेव्ह", presetMobile = "मोबाईल", presetTablet = "टॅबलेट",
-        presetDesktop = "विंडो/PC", infoMobile = "मोबाईल स्क्रीन (1080×1920): मोबाईल स्क्रीननुसार.",
-        infoTablet = "टॅबलेट स्क्रीन (1536×2048): टॅबलेट स्क्रीननुसार.",
-        infoDesktop = "डेस्कटॉप / विंडो (1920×1080): संगणक विंडो स्क्रीननुसार."
-    )
-
-    private val te = en.copy(
-        appTitle = "ఫోటో రీసైజర్", gallery = "గ్యాలరీ", camera = "కెమెరా", bgStudio = "బ్యాక్‌గ్రౌండ్",
-        noCrop = "క్రాప్ వద్దు", freeCrop = "ఫ్రీ క్రాప్", allSizes = "అన్ని సైజులు", angle = "తిప్పండి", zoom = "జూమ్",
-        saveJpg = "JPG సేవ్", savePdf = "PDF సేవ్", presetMobile = "మొబైల్", presetTablet = "టాబ్లెట్",
-        presetDesktop = "విండో/PC", infoMobile = "మొబైల్ స్క్రీన్ (1080×1920): ఫోన్ స్క్రీన్ ప్రకారం.",
-        infoTablet = "టాబ్లెట్ స్క్రీన్ (1536×2048): టాబ్లెట్ స్క్రీన్ ప్రకారం.",
-        infoDesktop = "డెస్క్‌టాప్ / విండో (1920×1080): కంప్యూటర్ విండో స్క్రీన్ ప్రకారం."
-    )
-
-    private val ta = en.copy(
-        appTitle = "போட்டோ ரீசைசர்", gallery = "கேலரி", camera = "கேமரா", bgStudio = "பின்னணி",
-        noCrop = "கிராப் இல்லை", freeCrop = "ஃப்ரீ கிராப்", allSizes = "அனைத்து அளவு", angle = "சுழற்று", zoom = "ஜூம்",
-        saveJpg = "JPG சேமி", savePdf = "PDF சேமி", presetMobile = "மொபைல்", presetTablet = "டேப்லெட்",
-        presetDesktop = "விண்டோ/PC", infoMobile = "மொபைல் திரை (1080×1920): மொபைல் திரைக்கு ஏற்றது.",
-        infoTablet = "டேப்லெட் திரை (1536×2048): டேப்லெட் திரைக்கு ஏற்றது.",
-        infoDesktop = "டெஸ்க்டாப் / விண்டோ (1920×1080): கணினி விண்டோ திரைக்கு ஏற்றது."
-    )
-
-    private val gu = en.copy(
-        appTitle = "ફોટો રીસાઈઝર", gallery = "ગેલેરી", camera = "કેમેરા", bgStudio = "બેકગ્રાઉન્ડ",
-        noCrop = "ક્રોપ નહીં", freeCrop = "ફ્રી ક્રોપ", allSizes = "બધા સાઈઝ", angle = "ફેરવો", zoom = "ઝૂમ",
-        saveJpg = "JPG સેવ", savePdf = "PDF સેવ", presetMobile = "મોબાઈલ", presetTablet = "ટેબલેટ",
-        presetDesktop = "વિન્ડો/PC", infoMobile = "મોબાઈલ સ્ક્રીન (1080×1920): મોબાઈલ સ્ક્રીન મુજબ.",
-        infoTablet = "ટેબલેટ સ્ક્રીન (1536×2048): ટેબલેટ સ્ક્રીન મુજબ.",
-        infoDesktop = "ડેસ્કટોપ / વિન્ડો (1920×1080): કોમ્પ્યુટર વિન્ડો સ્ક્રીન મુજબ."
-    )
-
-    private val kn = en.copy(
-        appTitle = "ಫೋಟೋ ರೀಸೈಜರ್", gallery = "ಗ್ಯಾಲರಿ", camera = "ಕ್ಯಾಮೆರಾ", bgStudio = "ಹಿನ್ನೆಲೆ",
-        noCrop = "ಕ್ರಾಪ್ ಬೇಡ", freeCrop = "ಫ್ರೀ ಕ್ರಾಪ್", allSizes = "ಎಲ್ಲಾ ಅಳತೆ", angle = "ತಿರುಗಿಸಿ", zoom = "ಜೂಮ್",
-        saveJpg = "JPG ಉಳಿಸಿ", savePdf = "PDF ಉಳಿಸಿ", presetMobile = "ಮೊಬೈಲ್", presetTablet = "ಟ್ಯಾಬ್ಲೆಟ್",
-        presetDesktop = "ವಿಂಡೋ/PC"
-    )
-
-    private val ml = en.copy(
-        appTitle = "ഫോട്ടോ റീസൈസർ", gallery = "ഗാലറി", camera = "ക്യാമറ", bgStudio = "പശ്ചാത്തലം",
-        noCrop = "ക്രോപ്പ് വേണ്ട", freeCrop = "ഫ്രീ ക്രോപ്പ്", allSizes = "എല്ലാ സൈസ്", angle = "തിരിക്കുക", zoom = "സൂം",
-        saveJpg = "JPG സേവ്", savePdf = "PDF സേവ്", presetMobile = "മൊബൈൽ", presetTablet = "ടാബ്‌ലെറ്റ്",
-        presetDesktop = "വിൻഡോ/PC"
-    )
-
-    private val pa = en.copy(
-        appTitle = "ਫੋਟੋ ਰੀਸਾਈਜ਼ਰ", gallery = "ਗੈਲਰੀ", camera = "ਕੈਮਰਾ", bgStudio = "ਬੈਕਗ੍ਰਾਊਂਡ",
-        noCrop = "ਬਿਨਾਂ ਕ੍ਰੌਪ", freeCrop = "ਫ੍ਰੀ ਕ੍ਰੌਪ", allSizes = "ਸਾਰੇ ਸਾਈਜ਼", angle = "ਘੁਮਾਓ", zoom = "ਜ਼ੂਮ",
-        saveJpg = "JPG ਸੇਵ", savePdf = "PDF ਸੇਵ", presetMobile = "ਮੋਬਾਈਲ", presetTablet = "ਟੈਬਲੇਟ",
-        presetDesktop = "ਵਿੰਡੋ/PC"
-    )
-
-    private val or = en.copy(
-        appTitle = "ଫଟୋ ରିସାଇଜର୍", gallery = "ଗ୍ୟାଲେରୀ", camera = "କ୍ୟାମେରା", bgStudio = "ବ୍ୟାକଗ୍ରାଉଣ୍ଡ",
-        noCrop = "ନୋ କ୍ରପ୍", freeCrop = "ଫ୍ରି କ୍ରପ୍", allSizes = "ସବୁ ସାଇଜ୍", angle = "ଘୂରାନ୍ତୁ", zoom = "ଜୁମ୍",
-        saveJpg = "JPG ସେଭ୍", savePdf = "PDF ସେଭ୍", presetMobile = "ମୋବାଇଲ୍", presetTablet = "ଟ୍ୟାବଲେଟ୍",
-        presetDesktop = "ୱିଣ୍ଡୋ/PC"
-    )
-
-    private val ur = en.copy(
-        appTitle = "فوٹو ری سائزر", gallery = "گیلری", camera = "کیمرہ", bgStudio = "بیک گراؤنڈ",
-        noCrop = "بغیر کراپ", freeCrop = "فری کراپ", allSizes = "تمام سائز", angle = "گھمائیں", zoom = "زوم",
-        saveJpg = "JPG محفوظ", savePdf = "PDF محفوظ", presetMobile = "موبائل", presetTablet = "ٹیبلیٹ",
-        presetDesktop = "ونڈو/PC"
-    )
-
-    private val es = en.copy(
-        appTitle = "Editor de Fotos", gallery = "Galería", camera = "Cámara", bgStudio = "Fondo IA",
-        noCrop = "Sin Recorte", freeCrop = "Libre", allSizes = "Tamaños", angle = "Rotar", zoom = "Zoom",
-        saveJpg = "Guardar JPG", savePdf = "Guardar PDF", presetMobile = "Móvil", presetTablet = "Tableta",
-        presetDesktop = "PC/Ventana", infoMobile = "Pantalla Móvil (1080×1920 px): Formato vertical 9:16.",
-        infoTablet = "Pantalla Tableta (1536×2048 px): Formato 3:4.",
-        infoDesktop = "Pantalla PC / Ventana (1920×1080 px): Formato panorámico 16:9."
-    )
-
-    private val ar = en.copy(
-        appTitle = "مغير حجم الصور", gallery = "المعرض", camera = "الكاميرا", bgStudio = "إزالة الخلفية",
-        noCrop = "بدون قص", freeCrop = "قص حر", allSizes = "كل المقاسات", angle = "تدوير", zoom = "تكبير",
-        saveJpg = "حفظ JPG", savePdf = "حفظ PDF", presetMobile = "جوال", presetTablet = "تابلت",
-        presetDesktop = "كمبيوتر"
-    )
-
-    private val fr = en.copy(
-        appTitle = "Redimensionneur", gallery = "Galerie", camera = "Caméra", bgStudio = "Fond IA",
-        noCrop = "Sans Rogner", freeCrop = "Libre", allSizes = "Tailles", angle = "Pivoter", zoom = "Zoom",
-        saveJpg = "Enreg. JPG", savePdf = "Enreg. PDF", presetMobile = "Mobile", presetTablet = "Tablette",
-        presetDesktop = "PC/Fenêtre"
-    )
-
-    fun get(code: String): AppStrings = when (code) {
-        "hi" -> hi
-        "bn" -> bn
-        "mr" -> mr
-        "te" -> te
-        "ta" -> ta
-        "gu" -> gu
-        "kn" -> kn
-        "ml" -> ml
-        "pa" -> pa
-        "or" -> or
-        "ur" -> ur
-        "es" -> es
-        "ar" -> ar
-        "fr" -> fr
-        else -> en
-    }
+    fun get(code: String): AppStrings = map[code] ?: en
 }
