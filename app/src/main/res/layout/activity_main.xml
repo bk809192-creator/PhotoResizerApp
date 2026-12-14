@@ -171,7 +171,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Pure White Photo Stage -->
+        <!-- Pure White Interactive Photo Stage -->
         <FrameLayout
             android:id="@+id/flStage"
             android:layout_width="match_parent"
@@ -180,28 +180,27 @@
             android:background="#FFFFFF"
             android:clipChildren="true">
 
-            <!-- 8-Side Cropper (Crop box ALWAYS stays fixed size!) -->
-            <com.canhub.cropper.CropImageView
-                android:id="@+id/cropImageView"
+            <!-- Custom 60fps 1-Finger Pan + 2-Finger Pinch Zoom + 8-Handle Crop Stage -->
+            <com.photoresizer.app.PhotoCropStageView
+                android:id="@+id/photoStage"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="#FFFFFF"
-                android:visibility="gone"
-                app:cropBackgroundColor="#440F172A"
-                app:cropBorderCornerColor="#1E3A8A"
-                app:cropBorderCornerThickness="3dp"
-                app:cropBorderLineColor="#2563EB"
-                app:cropBorderLineThickness="2dp"
-                app:cropGuidelines="on"
-                app:cropGuidelinesColor="#662563EB" />
+                android:visibility="gone" />
 
-            <!-- Smooth Live Rotation Preview -->
-            <ImageView
-                android:id="@+id/ivLiveRotate"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="#FFFFFF"
-                android:scaleType="fitCenter"
+            <!-- Side Corner Small Live Info (Real Width x Height + KB) -->
+            <TextView
+                android:id="@+id/tvLivePhotoInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_margin="6dp"
+                android:background="#E6EFF6FF"
+                android:elevation="3dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:textColor="#1E3A8A"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
 
             <!-- White Empty Placeholder -->
@@ -359,62 +358,47 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="10dp">
 
-                <!-- Crop Units Row: Free | px | cm | mm | inch -->
-                <HorizontalScrollView
+                <!-- Units Row: px | cm | mm | inch (No Free, No Apply!) -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:scrollbars="none">
+                    android:gravity="center"
+                    android:orientation="horizontal">
 
-                    <LinearLayout
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipPx"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_marginEnd="6dp"
+                        android:text="𝐩𝐱"
+                        android:textSize="13sp" />
 
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFree"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="5dp"
-                            android:text="𝐅𝐫𝐞𝐞 / फ्री"
-                            android:textSize="12.5sp" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipCm"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="𝐜𝐦"
+                        android:textSize="13sp" />
 
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipPx"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="5dp"
-                            android:text="𝐩𝐱"
-                            android:textSize="13sp" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipMm"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:text="𝐦𝐦"
+                        android:textSize="13sp" />
 
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipCm"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="5dp"
-                            android:text="𝐜𝐦"
-                            android:textSize="13sp" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipInch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="𝐢𝐧𝐜𝐡"
+                        android:textSize="13sp" />
+                </LinearLayout>
 
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipMm"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="5dp"
-                            android:text="𝐦𝐦"
-                            android:textSize="13sp" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipInch"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="𝐢𝐧𝐜𝐡"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-                </HorizontalScrollView>
-
-                <!-- Dimensions + Apply Button Row -->
+                <!-- Live Width x Height Row -->
                 <LinearLayout
-                    android:id="@+id/layoutDimRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
@@ -430,66 +414,32 @@
                         android:hint="𝐖𝐢𝐝𝐭𝐡"
                         android:inputType="numberDecimal"
                         android:paddingHorizontal="8dp"
-                        android:text="1080"
-                        android:textSize="13.5sp"
-                        android:visibility="gone" />
+                        android:text=""
+                        android:textSize="13.5sp" />
 
                     <TextView
-                        android:id="@+id/tvTimes"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:paddingHorizontal="5dp"
+                        android:paddingHorizontal="6dp"
                         android:text="×"
                         android:textColor="#0F172A"
                         android:textSize="17sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
+                        android:textStyle="bold" />
 
                     <EditText
                         android:id="@+id/etHeight"
                         android:layout_width="0dp"
                         android:layout_height="40dp"
-                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:background="@android:drawable/edit_text"
                         android:hint="𝐇𝐞𝐢𝐠𝐡𝐭"
                         android:inputType="numberDecimal"
                         android:paddingHorizontal="8dp"
-                        android:text="1920"
-                        android:textSize="13.5sp"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/btnApplySize"
-                        android:layout_width="0dp"
-                        android:layout_height="40dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_3d_purple"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:minWidth="105dp"
-                        android:paddingHorizontal="14dp"
-                        android:text="✓ 𝐀𝐩𝐩𝐥𝐲 / लागू करें"
-                        android:textColor="#FFFFFF"
-                        android:textSize="12.5sp" />
+                        android:text=""
+                        android:textSize="13.5sp" />
                 </LinearLayout>
 
-                <!-- Applied Resolution Confirmation Badge -->
-                <TextView
-                    android:id="@+id/tvAppliedBadge"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:background="#DCFCE7"
-                    android:gravity="center"
-                    android:paddingVertical="4dp"
-                    android:textColor="#166534"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <!-- DPI & Target KB Row -->
+                <!-- Empty DPI & Empty Target KB Row -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -515,8 +465,9 @@
                         android:layout_marginStart="4dp"
                         android:background="@android:drawable/edit_text"
                         android:gravity="center"
+                        android:hint="300"
                         android:inputType="number"
-                        android:text="300"
+                        android:text=""
                         android:textSize="14sp" />
 
                     <TextView
@@ -538,8 +489,9 @@
                         android:layout_marginStart="4dp"
                         android:background="@android:drawable/edit_text"
                         android:gravity="center"
+                        android:hint="KB"
                         android:inputType="number"
-                        android:text="50"
+                        android:text=""
                         android:textSize="14sp" />
 
                     <HorizontalScrollView
