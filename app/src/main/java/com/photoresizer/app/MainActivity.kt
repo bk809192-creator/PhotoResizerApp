@@ -15,7 +15,6 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.graphics.pdf.PdfDocument
@@ -27,12 +26,12 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.EditText
@@ -54,7 +53,6 @@ import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.exifinterface.media.ExifInterface
-import com.canhub.cropper.CropImageView
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -78,8 +76,8 @@ class MainActivity : AppCompatActivity() {
         private const val MAX_ZOOM_PCT = 500
     }
 
-    private lateinit var cropImageView: CropImageView
-    private lateinit var ivLiveRotate: ImageView
+    private lateinit var photoStage: PhotoCropStageView
+    private lateinit var tvLivePhotoInfo: TextView
     private lateinit var layoutPlaceholder: LinearLayout
     private lateinit var scrollControls: ScrollView
     private lateinit var progressOverlay: FrameLayout
@@ -91,8 +89,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvUploadHint: TextView
     private lateinit var tvZoomVal: TextView
     private lateinit var tvAngleVal: TextView
-    private lateinit var tvTimes: TextView
-    private lateinit var tvAppliedBadge: TextView
     private lateinit var tvDpiLabel: TextView
     private lateinit var tvTargetKbLabel: TextView
     private lateinit var tvProgressMsg: TextView
@@ -101,11 +97,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnLangPick: MaterialButton
     private lateinit var btnPickGalleryEmpty: MaterialButton
     private lateinit var btnCaptureCameraEmpty: MaterialButton
-    private lateinit var btnApplySize: TextView
     private lateinit var btnSaveJpg: TextView
     private lateinit var btnSavePdf: TextView
 
-    private lateinit var chipFree: Chip
     private lateinit var chipPx: Chip
     private lateinit var chipCm: Chip
     private lateinit var chipMm: Chip
@@ -119,29 +113,23 @@ class MainActivity : AppCompatActivity() {
     private var adView: AdView? = null
 
     private var originalUprightBitmap: Bitmap? = null
-    private var rawSourceBitmap: Bitmap? = null
-    private var rotatedBitmap: Bitmap? = null
-    private var zoomedDisplayBitmap: Bitmap? = null
+    private var originalWidthPx = 0
+    private var originalHeightPx = 0
+    private var originalSizeKb = 0.0
+
     private var fgRemovedBitmap: Bitmap? = null
     private var bgPreviewImageView: ImageView? = null
     private var bgEditedBitmap: Bitmap? = null
 
     private var currentAngle = 0f
-    private var currentZoomPct = 100
-    private var pinchZoomFloat = 100f
-    private var isZoomRendering = false
-    private var pendingZoomRender = false
-    private var pinchCancelledChild = false
-
-    private var sizeUnit = "free"
+    private var sizeUnit = "px"
     private var suppressDimWatch = false
-    private var appliedLockedW = 0
-    private var appliedLockedH = 0
 
     private var lang1Code = "en"
     private var lang2Code = "hi"
 
     private var cameraImageUri: Uri? = null
+    private var cameraPhotoFile: File? = null
     private var pendingSaveFormat: String? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -155,13 +143,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private lateinit var scaleDetector: ScaleGestureDetector
-
     private val prefs by lazy { getSharedPreferences("resizer_prefs", MODE_PRIVATE) }
 
     private val pickMediaLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null) loadSelectedPhoto(uri)
+            if (uri != null) loadSelectedPhoto(uri, isCamera = false)
         }
 
     private val pickBgPhotoLauncher =
@@ -172,7 +158,7 @@ class MainActivity : AppCompatActivity() {
     private val takePictureLauncher =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
             val uri = cameraImageUri
-            if (success && uri != null) loadSelectedPhoto(uri)
+            if (success && uri != null) loadSelectedPhoto(uri, isCamera = true)
         }
 
     private val requestStoragePermissionLauncher =
@@ -206,7 +192,6 @@ class MainActivity : AppCompatActivity() {
         bindViews()
         styleHeaderAndSubBar()
         setupBannerAd()
-        setupPinchZoom()
         setupListeners()
         setupKeyboardScrollHelper()
         updateUnitChipColors()
@@ -214,9 +199,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
-        cropImageView = findViewById(R.id.cropImageView)
-        ivLiveRotate = findViewById(R.id.ivLiveRotate)
-
+        photoStage = findViewById(R.id.photoStage)
+        tvLivePhotoInfo = findViewById(R.id.tvLivePhotoInfo)
         layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
         scrollControls = findViewById(R.id.scrollControls)
         progressOverlay = findViewById(R.id.progressOverlay)
@@ -228,8 +212,6 @@ class MainActivity : AppCompatActivity() {
         tvUploadHint = findViewById(R.id.tvUploadHint)
         tvZoomVal = findViewById(R.id.tvZoomVal)
         tvAngleVal = findViewById(R.id.tvAngleVal)
-        tvTimes = findViewById(R.id.tvTimes)
-        tvAppliedBadge = findViewById(R.id.tvAppliedBadge)
         tvDpiLabel = findViewById(R.id.tvDpiLabel)
         tvTargetKbLabel = findViewById(R.id.tvTargetKbLabel)
         tvProgressMsg = findViewById(R.id.tvProgressMsg)
@@ -238,11 +220,9 @@ class MainActivity : AppCompatActivity() {
         btnLangPick = findViewById(R.id.btnLangPick)
         btnPickGalleryEmpty = findViewById(R.id.btnPickGalleryEmpty)
         btnCaptureCameraEmpty = findViewById(R.id.btnCaptureCameraEmpty)
-        btnApplySize = findViewById(R.id.btnApplySize)
         btnSaveJpg = findViewById(R.id.btnSaveJpg)
         btnSavePdf = findViewById(R.id.btnSavePdf)
 
-        chipFree = findViewById(R.id.chipFree)
         chipPx = findViewById(R.id.chipPx)
         chipCm = findViewById(R.id.chipCm)
         chipMm = findViewById(R.id.chipMm)
@@ -280,53 +260,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun setupPinchZoom() {
-        scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-                pinchZoomFloat = currentZoomPct.toFloat()
-                return rawSourceBitmap != null
-            }
-
-            override fun onScale(detector: ScaleGestureDetector): Boolean {
-                if (rawSourceBitmap == null) return false
-                pinchZoomFloat = (pinchZoomFloat * detector.scaleFactor)
-                    .coerceIn(MIN_ZOOM_PCT.toFloat(), MAX_ZOOM_PCT.toFloat())
-                val nextPct = pinchZoomFloat.toInt().coerceIn(MIN_ZOOM_PCT, MAX_ZOOM_PCT)
-                if (nextPct != currentZoomPct) {
-                    currentZoomPct = nextPct
-                    tvZoomVal.text = "${currentZoomPct}%"
-                    applyZoomToPhotoOnly()
-                }
-                return true
-            }
-
-            override fun onScaleEnd(detector: ScaleGestureDetector) {
-                applyZoomToPhotoOnly()
-            }
-        })
-
-        cropImageView.setOnTouchListener { v, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                pinchCancelledChild = false
-            }
-            scaleDetector.onTouchEvent(event)
-            if (event.pointerCount >= 2 || scaleDetector.isInProgress) {
-                if (!pinchCancelledChild) {
-                    pinchCancelledChild = true
-                    val cancel = MotionEvent.obtain(event).apply {
-                        action = MotionEvent.ACTION_CANCEL
-                    }
-                    v.onTouchEvent(cancel)
-                    cancel.recycle()
-                }
-                true
-            } else {
-                false
-            }
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
     private fun setupListeners() {
         findViewById<View>(R.id.btnGallery).setOnClickListener { openGallery() }
         btnPickGalleryEmpty.setOnClickListener { openGallery() }
@@ -336,6 +269,14 @@ class MainActivity : AppCompatActivity() {
 
         btnLangPick.setOnClickListener { showChooseLanguageDialog() }
 
+        photoStage.onZoomChanged = { pct ->
+            tvZoomVal.text = "${pct}%"
+        }
+        photoStage.onCropBoxChanged = { pxW, pxH ->
+            updateInputsFromCropPixels(pxW, pxH)
+            updateLiveInfoBadge(pxW, pxH)
+        }
+
         setupHoldZoomButton(findViewById(R.id.btnZoomIn), +1)
         setupHoldZoomButton(findViewById(R.id.btnZoomOut), -1)
 
@@ -343,55 +284,65 @@ class MainActivity : AppCompatActivity() {
 
         seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                val angle = progress - 180
-                tvAngleVal.text = "${angle}°"
-                if (fromUser && rawSourceBitmap != null) {
-                    val delta = angle - currentAngle
-                    cropImageView.visibility = View.INVISIBLE
-                    ivLiveRotate.visibility = View.VISIBLE
-                    ivLiveRotate.setImageBitmap(zoomedDisplayBitmap ?: rotatedBitmap ?: rawSourceBitmap)
-                    ivLiveRotate.rotation = delta
+                val angle = (progress - 180).toFloat()
+                currentAngle = angle
+                tvAngleVal.text = "${angle.toInt()}°"
+                if (photoStage.hasPhoto()) {
+                    photoStage.setRotationAngle(angle)
                 }
             }
 
             override fun onStartTrackingTouch(sb: SeekBar?) {}
-
-            override fun onStopTrackingTouch(sb: SeekBar?) {
-                val targetAngle = (sb?.progress ?: 180) - 180
-                applyRotationAngle(targetAngle.toFloat())
-            }
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
         findViewById<View>(R.id.btnRotate90).setOnClickListener {
-            if (rawSourceBitmap == null) {
+            if (!photoStage.hasPhoto()) {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             var next = currentAngle + 90f
             if (next > 180f) next -= 360f
+            currentAngle = next
             seekRotate.progress = (next + 180).toInt().coerceIn(0, 360)
-            applyRotationAngle(next)
+            tvAngleVal.text = "${next.toInt()}°"
+            photoStage.setRotationAngle(next)
         }
 
-        chipFree.setOnClickListener { switchSizeUnit("free") }
         chipPx.setOnClickListener { switchSizeUnit("px") }
         chipCm.setOnClickListener { switchSizeUnit("cm") }
         chipMm.setOnClickListener { switchSizeUnit("mm") }
         chipInch.setOnClickListener { switchSizeUnit("inch") }
 
-        btnApplySize.setOnClickListener { applyCropAndSize() }
-
         val dimWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!suppressDimWatch && sizeUnit != "free") {
-                    applyCropperAspectRatio()
+                if (!suppressDimWatch && photoStage.hasPhoto()) {
+                    val (pxW, pxH) = getTargetPixels()
+                    if (pxW > 0 && pxH > 0) {
+                        photoStage.setTargetBoxRatio(pxW, pxH)
+                        updateLiveInfoBadge(pxW, pxH)
+                    }
                 }
             }
         }
         etWidth.addTextChangedListener(dimWatcher)
         etHeight.addTextChangedListener(dimWatcher)
+
+        etDpi.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!suppressDimWatch && photoStage.hasPhoto() && sizeUnit != "px") {
+                    val (pxW, pxH) = getTargetPixels()
+                    if (pxW > 0 && pxH > 0) {
+                        photoStage.setTargetBoxRatio(pxW, pxH)
+                        updateLiveInfoBadge(pxW, pxH)
+                    }
+                }
+            }
+        })
 
         findViewById<Chip>(R.id.chip20kb).setOnClickListener { etTargetKb.setText("20") }
         findViewById<Chip>(R.id.chip50kb).setOnClickListener { etTargetKb.setText("50") }
@@ -407,11 +358,11 @@ class MainActivity : AppCompatActivity() {
         btn.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (rawSourceBitmap != null) {
+                    if (photoStage.hasPhoto()) {
                         stepZoom(stepDir)
                         zoomStepDir = stepDir
                         mainHandler.removeCallbacks(zoomRepeatRunnable)
-                        mainHandler.postDelayed(zoomRepeatRunnable, 220)
+                        mainHandler.postDelayed(zoomRepeatRunnable, 200)
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -424,82 +375,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stepZoom(stepDir: Int) {
-        currentZoomPct = (currentZoomPct + stepDir).coerceIn(MIN_ZOOM_PCT, MAX_ZOOM_PCT)
-        tvZoomVal.text = "${currentZoomPct}%"
-        applyZoomToPhotoOnly()
-    }
-
-    private fun applyZoomToPhotoOnly() {
-        val base = rotatedBitmap ?: rawSourceBitmap ?: return
-        tvZoomVal.text = "${currentZoomPct}%"
-        cropImageView.scaleX = 1f
-        cropImageView.scaleY = 1f
-
-        if (currentZoomPct == 100) {
-            zoomedDisplayBitmap = base
-            setBitmapPreservingCropBox(base)
-            return
-        }
-
-        if (isZoomRendering) {
-            pendingZoomRender = true
-            return
-        }
-
-        isZoomRendering = true
-        val targetPct = currentZoomPct
-        Thread {
-            val transformed = renderZoomedBitmap(base, targetPct)
-            runOnUiThread {
-                isZoomRendering = false
-                if (targetPct == currentZoomPct) {
-                    zoomedDisplayBitmap = transformed
-                    setBitmapPreservingCropBox(transformed)
-                }
-                if (pendingZoomRender) {
-                    pendingZoomRender = false
-                    applyZoomToPhotoOnly()
-                }
-            }
-        }.start()
-    }
-
-    private fun renderZoomedBitmap(src: Bitmap, zoomPct: Int): Bitmap {
-        val w = src.width
-        val h = src.height
-        val s = zoomPct / 100f
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-
-        if (zoomPct < 100) {
-            canvas.drawColor(Color.WHITE)
-            val dw = (w * s).coerceAtLeast(2f)
-            val dh = (h * s).coerceAtLeast(2f)
-            val left = (w - dw) / 2f
-            val top = (h - dh) / 2f
-            canvas.drawBitmap(src, null, RectF(left, top, left + dw, top + dh), paint)
-        } else {
-            val cw = (w / s).toInt().coerceIn(4, w)
-            val ch = (h / s).toInt().coerceIn(4, h)
-            val cx = ((w - cw) / 2).coerceIn(0, w - cw)
-            val cy = ((h - ch) / 2).coerceIn(0, h - ch)
-            canvas.drawBitmap(src, Rect(cx, cy, cx + cw, cy + ch), Rect(0, 0, w, h), paint)
-        }
-        return out
-    }
-
-    private fun setBitmapPreservingCropBox(bmp: Bitmap) {
-        val prevRect = try { cropImageView.cropRect } catch (_: Exception) { null }
-        cropImageView.setImageBitmap(bmp)
-        if (prevRect != null && prevRect.width() > 10 && prevRect.height() > 10) {
-            cropImageView.post {
-                try {
-                    cropImageView.cropRect = prevRect
-                } catch (_: Exception) {
-                }
-            }
-        }
+        val next = (photoStage.getZoomPercent() + stepDir).coerceIn(MIN_ZOOM_PCT, MAX_ZOOM_PCT)
+        photoStage.setZoomPercent(next)
+        tvZoomVal.text = "${next}%"
     }
 
     private fun showCustomZoomDialog() {
@@ -507,79 +385,80 @@ class MainActivity : AppCompatActivity() {
         val s2 = AppLangs.get(lang2Code)
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
-            setText(currentZoomPct.toString())
+            setText(photoStage.getZoomPercent().toString())
             hint = "1 - 500 (%)"
         }
         AlertDialog.Builder(this)
             .setTitle(toBoldSerif("Zoom % (1 - 500)"))
             .setView(input)
             .setPositiveButton(dualSlash(s1.apply, s2.apply)) { _, _ ->
-                currentZoomPct = (input.text.toString().toIntOrNull() ?: 100).coerceIn(MIN_ZOOM_PCT, MAX_ZOOM_PCT)
-                applyZoomToPhotoOnly()
+                val v = (input.text.toString().toIntOrNull() ?: 100).coerceIn(MIN_ZOOM_PCT, MAX_ZOOM_PCT)
+                photoStage.setZoomPercent(v)
+                tvZoomVal.text = "${v}%"
             }
             .setNeutralButton(toBoldSerif("100%")) { _, _ ->
-                currentZoomPct = 100
-                applyZoomToPhotoOnly()
+                photoStage.setZoomPercent(100)
+                tvZoomVal.text = "100%"
             }
             .setNegativeButton(dualSlash(s1.cancel, s2.cancel), null)
             .show()
     }
 
-    private fun switchSizeUnit(newUnit: String) {
-        val (curPxW, curPxH) = if (sizeUnit == "free") {
-            val b = rotatedBitmap ?: rawSourceBitmap
-            Pair(b?.width ?: 413, b?.height ?: 531)
-        } else {
-            getTargetPixels()
-        }
+    private fun updateInputsFromCropPixels(pxW: Int, pxH: Int) {
         val dpi = (etDpi.text.toString().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
+        suppressDimWatch = true
+        when (sizeUnit) {
+            "px" -> {
+                etWidth.setText(pxW.toString())
+                etHeight.setText(pxH.toString())
+            }
+            "cm" -> {
+                etWidth.setText(String.format(Locale.US, "%.2f", (pxW / dpi) * 2.54))
+                etHeight.setText(String.format(Locale.US, "%.2f", (pxH / dpi) * 2.54))
+            }
+            "mm" -> {
+                etWidth.setText(String.format(Locale.US, "%.1f", (pxW / dpi) * 25.4))
+                etHeight.setText(String.format(Locale.US, "%.1f", (pxH / dpi) * 25.4))
+            }
+            "inch" -> {
+                etWidth.setText(String.format(Locale.US, "%.2f", pxW / dpi))
+                etHeight.setText(String.format(Locale.US, "%.2f", pxH / dpi))
+            }
+        }
+        suppressDimWatch = false
+    }
+
+    private fun updateLiveInfoBadge(boxW: Int, boxH: Int) {
+        if (!photoStage.hasPhoto()) {
+            tvLivePhotoInfo.visibility = View.GONE
+            return
+        }
+        tvLivePhotoInfo.visibility = View.VISIBLE
+        val origKbStr = String.format(Locale.US, "%.0f", originalSizeKb)
+        tvLivePhotoInfo.text = "Real: ${originalWidthPx}×${originalHeightPx} px (${origKbStr} KB)\nBox: ${boxW}×${boxH} px"
+    }
+
+    private fun switchSizeUnit(newUnit: String) {
+        val (curPxW, curPxH) = if (photoStage.hasPhoto()) {
+            val typed = getTargetPixels()
+            if (typed.first > 0 && typed.second > 0) typed else photoStage.getCurrentCropPixelSize()
+        } else {
+            val typed = getTargetPixels()
+            if (typed.first > 0 && typed.second > 0) typed else Pair(0, 0)
+        }
         sizeUnit = newUnit
         updateUnitChipColors()
-
-        val showDims = (newUnit != "free")
-        etWidth.visibility = if (showDims) View.VISIBLE else View.GONE
-        tvTimes.visibility = if (showDims) View.VISIBLE else View.GONE
-        etHeight.visibility = if (showDims) View.VISIBLE else View.GONE
-
-        val applyParams = btnApplySize.layoutParams as LinearLayout.LayoutParams
-        applyParams.width = if (showDims) LinearLayout.LayoutParams.WRAP_CONTENT else 0
-        applyParams.weight = if (showDims) 0f else 1f
-        btnApplySize.layoutParams = applyParams
-
-        if (showDims) {
-            suppressDimWatch = true
-            val pxW = if (curPxW > 0) curPxW.toDouble() else 413.0
-            val pxH = if (curPxH > 0) curPxH.toDouble() else 531.0
-            when (newUnit) {
-                "px" -> {
-                    etWidth.setText(pxW.toInt().toString())
-                    etHeight.setText(pxH.toInt().toString())
-                }
-                "cm" -> {
-                    etWidth.setText(String.format(Locale.US, "%.2f", (pxW / dpi) * 2.54))
-                    etHeight.setText(String.format(Locale.US, "%.2f", (pxH / dpi) * 2.54))
-                }
-                "mm" -> {
-                    etWidth.setText(String.format(Locale.US, "%.1f", (pxW / dpi) * 25.4))
-                    etHeight.setText(String.format(Locale.US, "%.1f", (pxH / dpi) * 25.4))
-                }
-                "inch" -> {
-                    etWidth.setText(String.format(Locale.US, "%.2f", pxW / dpi))
-                    etHeight.setText(String.format(Locale.US, "%.2f", pxH / dpi))
-                }
-            }
-            suppressDimWatch = false
-            applyCropperAspectRatio()
-        } else {
-            cropImageView.setFixedAspectRatio(false)
-        }
         applyDualLanguage()
+
+        if (curPxW > 0 && curPxH > 0) {
+            updateInputsFromCropPixels(curPxW, curPxH)
+        }
     }
 
     private fun updateUnitChipColors() {
         val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
         val inactiveBg = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
-        val pairs = listOf(chipFree to "free", chipPx to "px", chipCm to "cm", chipMm to "mm", chipInch to "inch")
+        val pairs = listOf(chipPx to "px", chipCm to "cm", chipMm to "mm", chipInch to "inch")
         for ((chip, u) in pairs) {
             val active = (sizeUnit == u)
             chip.chipBackgroundColor = if (active) activeBg else inactiveBg
@@ -604,54 +483,6 @@ class MainActivity : AppCompatActivity() {
             else -> hVal.toInt()
         }
         return Pair(pxW, pxH)
-    }
-
-    private fun applyCropAndSize() {
-        if (rawSourceBitmap == null) {
-            val s1 = AppLangs.get(lang1Code)
-            val s2 = AppLangs.get(lang2Code)
-            Toast.makeText(this, dualSlash(s1.pickPhotoFirst, s2.pickPhotoFirst), Toast.LENGTH_SHORT).show()
-            return
-        }
-        val cropped = cropImageView.getCroppedImage()
-        if (cropped == null) {
-            Toast.makeText(this, "Please wait", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        var reqW = 0
-        var reqH = 0
-        if (sizeUnit != "free") {
-            val pair = getTargetPixels()
-            reqW = pair.first
-            reqH = pair.second
-            if (reqW <= 0 || reqH <= 0) {
-                Toast.makeText(this, "Enter valid Width & Height", Toast.LENGTH_SHORT).show()
-                return
-            }
-        }
-
-        val finalBmp = if (sizeUnit != "free" && reqW > 0 && reqH > 0) {
-            Bitmap.createScaledBitmap(cropped, reqW.coerceIn(20, 4096), reqH.coerceIn(20, 4096), true)
-        } else {
-            cropped
-        }
-
-        originalUprightBitmap = finalBmp
-        rawSourceBitmap = finalBmp
-        rotatedBitmap = finalBmp
-        zoomedDisplayBitmap = finalBmp
-        currentAngle = 0f
-        currentZoomPct = 100
-        tvZoomVal.text = "100%"
-        seekRotate.progress = 180
-        tvAngleVal.text = "0°"
-        appliedLockedW = finalBmp.width
-        appliedLockedH = finalBmp.height
-
-        refreshImageViews(finalBmp)
-        tvAppliedBadge.visibility = View.VISIBLE
-        tvAppliedBadge.text = "✓ ${finalBmp.width} × ${finalBmp.height} px (${toBoldSerif("Ready for KB Resize")})"
     }
 
     private fun setupKeyboardScrollHelper() {
@@ -710,10 +541,8 @@ class MainActivity : AppCompatActivity() {
         btnPickGalleryEmpty.text = dualLine(s1.gallery, s2.gallery)
         btnCaptureCameraEmpty.text = dualLine(s1.camera, s2.camera)
 
-        chipFree.text = dualSlash(s1.free, s2.free)
         etWidth.hint = dualSlash(s1.width, s2.width) + " ($sizeUnit)"
         etHeight.hint = dualSlash(s1.height, s2.height) + " ($sizeUnit)"
-        btnApplySize.text = "✓ " + dualSlash(s1.apply, s2.apply)
 
         tvDpiLabel.text = dualLine(s1.dpi, s2.dpi)
         tvTargetKbLabel.text = dualLine(s1.kb, s2.kb)
@@ -722,7 +551,6 @@ class MainActivity : AppCompatActivity() {
         btnSavePdf.text = dualLine(s1.savePdf, s2.savePdf)
     }
 
-    // Choose Language Dialog with Left/Right Tabs + Instant Search Box + 36 Languages!
     private fun showChooseLanguageDialog() {
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
@@ -861,13 +689,6 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun applyCropperAspectRatio() {
-        val (w, h) = getTargetPixels()
-        if (w > 0 && h > 0) {
-            cropImageView.setAspectRatio(w.coerceAtMost(10000), h.coerceAtMost(10000))
-        }
-    }
-
     private fun openGallery() {
         pickMediaLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
@@ -875,6 +696,7 @@ class MainActivity : AppCompatActivity() {
     private fun openCamera() {
         try {
             val photoFile = File(cacheDir, "cam_${System.currentTimeMillis()}.jpg")
+            cameraPhotoFile = photoFile
             val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", photoFile)
             cameraImageUri = uri
             takePictureLauncher.launch(uri)
@@ -883,11 +705,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadSelectedPhoto(uri: Uri) {
+    private fun getFileSizeKb(uri: Uri, isCamera: Boolean): Double {
+        if (isCamera) {
+            val len = cameraPhotoFile?.length() ?: 0L
+            if (len > 0) return len / 1024.0
+        }
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (idx >= 0) {
+                        val sz = cursor.getLong(idx)
+                        if (sz > 0) return sz / 1024.0
+                    }
+                }
+            }
+            contentResolver.openInputStream(uri)?.use { it.available() / 1024.0 } ?: 0.0
+        } catch (_: Exception) {
+            0.0
+        }
+    }
+
+    private fun loadSelectedPhoto(uri: Uri, isCamera: Boolean) {
         tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
         progressOverlay.visibility = View.VISIBLE
         Thread {
+            val kbSize = getFileSizeKb(uri, isCamera)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            val realW = bounds.outWidth
+            val realH = bounds.outHeight
             val bmp = decodeScaledBitmapFromUri(uri, 2000)
+
             runOnUiThread {
                 progressOverlay.visibility = View.GONE
                 if (bmp == null) {
@@ -895,71 +744,27 @@ class MainActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 originalUprightBitmap = bmp
-                rawSourceBitmap = bmp
-                rotatedBitmap = bmp
-                zoomedDisplayBitmap = bmp
-                appliedLockedW = 0
-                appliedLockedH = 0
-                tvAppliedBadge.visibility = View.GONE
+                originalWidthPx = if (realW > 0) realW else bmp.width
+                originalHeightPx = if (realH > 0) realH else bmp.height
+                originalSizeKb = if (kbSize > 0) kbSize else (bmp.byteCount / 1024.0)
+
                 currentAngle = 0f
-                currentZoomPct = 100
-                tvZoomVal.text = "100%"
                 seekRotate.progress = 180
                 tvAngleVal.text = "0°"
-                if (sizeUnit == "px") {
-                    suppressDimWatch = true
-                    etWidth.setText(bmp.width.toString())
-                    etHeight.setText(bmp.height.toString())
-                    suppressDimWatch = false
-                }
+                tvZoomVal.text = "100%"
+
                 layoutPlaceholder.visibility = View.GONE
-                refreshImageViews(bmp)
-                if (sizeUnit == "free") {
-                    cropImageView.setFixedAspectRatio(false)
-                } else {
-                    applyCropperAspectRatio()
-                }
-            }
-        }.start()
-    }
+                photoStage.visibility = View.VISIBLE
+                photoStage.setPhoto(bmp, resetTransform = true)
 
-    private fun refreshImageViews(bmp: Bitmap) {
-        ivLiveRotate.visibility = View.GONE
-        ivLiveRotate.rotation = 0f
-        cropImageView.rotation = 0f
-        cropImageView.scaleX = 1f
-        cropImageView.scaleY = 1f
-        cropImageView.setImageBitmap(bmp)
-        cropImageView.visibility = View.VISIBLE
-    }
-
-    private fun applyRotationAngle(angle: Float) {
-        val src = rawSourceBitmap ?: return
-        currentAngle = angle
-        tvAngleVal.text = "${angle.toInt()}°"
-        if (angle == 0f) {
-            rotatedBitmap = src
-            applyZoomToPhotoOnly()
-            return
-        }
-        Thread {
-            val matrix = Matrix().apply { postRotate(angle) }
-            val rotated = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
-            runOnUiThread {
-                rotatedBitmap = rotated
-                if (currentZoomPct == 100) {
-                    zoomedDisplayBitmap = rotated
-                    refreshImageViews(rotated)
-                } else {
-                    refreshImageViews(rotated)
-                    applyZoomToPhotoOnly()
-                }
+                updateInputsFromCropPixels(bmp.width, bmp.height)
+                updateLiveInfoBadge(bmp.width, bmp.height)
             }
         }.start()
     }
 
     private fun runBackgroundRemover() {
-        val src = originalUprightBitmap ?: rawSourceBitmap
+        val src = originalUprightBitmap
         if (src == null) {
             Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
             return
@@ -1146,7 +951,10 @@ class MainActivity : AppCompatActivity() {
             .setTitle(dualSlash(s1.bgRemove, s2.bgRemove))
             .setView(root)
             .setPositiveButton(dualSlash(s1.apply, s2.apply)) { _, _ ->
-                bgEditedBitmap?.let { applyNewBgToEditor(it) }
+                bgEditedBitmap?.let {
+                    originalUprightBitmap = it
+                    photoStage.setPhoto(it, resetTransform = false)
+                }
             }
             .setNegativeButton(dualSlash(s1.cancel, s2.cancel), null)
             .show()
@@ -1207,17 +1015,6 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun applyNewBgToEditor(bmp: Bitmap) {
-        originalUprightBitmap = bmp
-        rawSourceBitmap = bmp
-        if (currentAngle == 0f) {
-            rotatedBitmap = bmp
-            applyZoomToPhotoOnly()
-        } else {
-            applyRotationAngle(currentAngle)
-        }
-    }
-
     private fun compositeSolid(fg: Bitmap, color: Int): Bitmap {
         val out = Bitmap.createBitmap(fg.width, fg.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -1238,20 +1035,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkAndSave(format: String) {
-        if (rawSourceBitmap == null) {
+        if (!photoStage.hasPhoto()) {
             Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
             return
         }
-        val enteredKb = etTargetKb.text.toString().toIntOrNull() ?: 0
-        if (enteredKb < MIN_FILE_KB) {
-            etTargetKb.setText(MIN_FILE_KB.toString())
-            Toast.makeText(this, "Min $MIN_FILE_KB KB", Toast.LENGTH_SHORT).show()
-        }
-        if (sizeUnit != "free") {
-            val (w, h) = getTargetPixels()
-            if (w <= 0 || h <= 0) {
-                Toast.makeText(this, "Enter valid Width & Height", Toast.LENGTH_SHORT).show()
-                return
+        val kbStr = etTargetKb.text.toString().trim()
+        if (kbStr.isNotEmpty()) {
+            val enteredKb = kbStr.toIntOrNull() ?: 0
+            if (enteredKb < MIN_FILE_KB) {
+                etTargetKb.setText(MIN_FILE_KB.toString())
+                Toast.makeText(this, "Minimum $MIN_FILE_KB KB", Toast.LENGTH_SHORT).show()
             }
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -1266,34 +1059,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startResizeAndSave(format: String) {
-        val workBitmap = cropImageView.getCroppedImage()
-        if (workBitmap == null) {
+        val (reqW, reqH) = getTargetPixels()
+        val hasExactSize = (reqW > 0 && reqH > 0)
+        val sizedBitmap = photoStage.exportCroppedBitmap(
+            exactOutW = if (hasExactSize) reqW else 0,
+            exactOutH = if (hasExactSize) reqH else 0
+        )
+        if (sizedBitmap == null) {
             Toast.makeText(this, "Please wait", Toast.LENGTH_SHORT).show()
             return
         }
 
-        val targetKb = (etTargetKb.text.toString().toIntOrNull() ?: 50).coerceAtLeast(MIN_FILE_KB)
-        val targetBytes = maxOf(targetKb * 1024L, MIN_FILE_BYTES)
+        val kbStr = etTargetKb.text.toString().trim()
+        val hasTargetKb = kbStr.isNotEmpty()
+        val targetKb = if (hasTargetKb) (kbStr.toIntOrNull() ?: 50).coerceAtLeast(MIN_FILE_KB) else 0
+        val targetBytes = if (hasTargetKb) maxOf(targetKb * 1024L, MIN_FILE_BYTES) else Long.MAX_VALUE
         val dpi = (etDpi.text.toString().toIntOrNull() ?: 300).coerceIn(72, 1200)
-
-        val (reqW, reqH) = when {
-            sizeUnit != "free" -> getTargetPixels()
-            appliedLockedW > 0 && appliedLockedH > 0 -> Pair(appliedLockedW, appliedLockedH)
-            else -> Pair(0, 0)
-        }
-        val lockExactSize = reqW > 0 && reqH > 0
 
         tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
         progressOverlay.visibility = View.VISIBLE
 
         Thread {
             try {
-                val sizedBitmap = if (lockExactSize) {
-                    Bitmap.createScaledBitmap(workBitmap, reqW.coerceIn(20, 4096), reqH.coerceIn(20, 4096), true)
-                } else {
-                    workBitmap
-                }
-
                 val outBytes: ByteArray
                 val mimeType: String
                 val savedUri: Uri?
@@ -1301,7 +1088,13 @@ class MainActivity : AppCompatActivity() {
 
                 if (format == "JPG") {
                     val opaque = ensureOpaqueWhite(sizedBitmap)
-                    val rawJpg = compressToJpgBytes(opaque, targetBytes, allowDownscale = !lockExactSize)
+                    val rawJpg = if (hasTargetKb) {
+                        compressToJpgBytes(opaque, targetBytes, allowDownscale = !hasExactSize)
+                    } else {
+                        val baos = ByteArrayOutputStream()
+                        opaque.compress(Bitmap.CompressFormat.JPEG, 92, baos)
+                        baos.toByteArray()
+                    }
                     val withDpi = applyDpiToJpg(rawJpg, dpi, targetBytes)
                     outBytes = ensureMinJpgBytes(withDpi, MIN_FILE_BYTES)
                     mimeType = "image/jpeg"
