@@ -63,7 +63,7 @@ class PhotoCropStageView @JvmOverloads constructor(
     private val touchSlop = 28f * dp
     private val minBoxSize = 48f * dp
 
-    private var activeHandle = -1 // 0=TL,1=TR,2=BL,3=BR,4=T,5=B,6=L,7=R
+    private var activeHandle = -1
     private var isPanning = false
     private var lastTouchX = 0f
     private var lastTouchY = 0f
@@ -89,6 +89,10 @@ class PhotoCropStageView @JvmOverloads constructor(
             return true
         }
     })
+
+    private fun safeClamp(v: Float, minVal: Float, maxVal: Float): Float {
+        return if (maxVal <= minVal) (minVal + maxVal) * 0.5f else v.coerceIn(minVal, maxVal)
+    }
 
     fun setPhoto(bmp: Bitmap?, resetTransform: Boolean = true) {
         bitmap = bmp
@@ -126,13 +130,11 @@ class PhotoCropStageView @JvmOverloads constructor(
 
         val maxW = (width - pad * 2f).coerceAtLeast(minBoxSize)
         val maxH = (height - pad * 2f).coerceAtLeast(minBoxSize)
-        val ratio = reqW.toFloat() / reqH.toFloat()
+        val rawRatio = reqW.toDouble() / reqH.toDouble()
+        val ratio = rawRatio.coerceIn(0.05, 20.0).toFloat()
 
-        // Fit inside current photo display size or stage cleanly
         val dispW = bmp.width * baseScale * (zoomPct / 100f)
-        val dispH = bmp.height * baseScale * (zoomPct / 100f)
-        val refW = dispW.coerceIn(minBoxSize, maxW)
-        val refH = dispH.coerceIn(minBoxSize, maxH)
+        val refW = safeClamp(dispW, minBoxSize, maxW)
 
         var newW = refW
         var newH = newW / ratio
@@ -146,15 +148,15 @@ class PhotoCropStageView @JvmOverloads constructor(
         }
         if (newW < minBoxSize) {
             newW = minBoxSize
-            newH = (newW / ratio).coerceIn(minBoxSize, maxH)
+            newH = safeClamp(newW / ratio, minBoxSize, maxH)
         }
         if (newH < minBoxSize) {
             newH = minBoxSize
-            newW = (newH * ratio).coerceIn(minBoxSize, maxW)
+            newW = safeClamp(newH * ratio, minBoxSize, maxW)
         }
 
-        val cx = cropRect.centerX().coerceIn(pad + newW / 2f, width - pad - newW / 2f)
-        val cy = cropRect.centerY().coerceIn(pad + newH / 2f, height - pad - newH / 2f)
+        val cx = safeClamp(cropRect.centerX(), pad + newW / 2f, width - pad - newW / 2f)
+        val cy = safeClamp(cropRect.centerY(), pad + newH / 2f, height - pad - newH / 2f)
         cropRect.set(cx - newW / 2f, cy - newH / 2f, cx + newW / 2f, cy + newH / 2f)
         invalidate()
     }
@@ -182,7 +184,10 @@ class PhotoCropStageView @JvmOverloads constructor(
         updatePhotoMatrix()
         val exportMatrix = Matrix(photoMatrix)
         exportMatrix.postTranslate(-cropRect.left, -cropRect.top)
-        exportMatrix.postScale(outW.toFloat() / cropRect.width(), outH.toFloat() / cropRect.height())
+        exportMatrix.postScale(
+            outW.toFloat() / cropRect.width().coerceAtLeast(1f),
+            outH.toFloat() / cropRect.height().coerceAtLeast(1f)
+        )
 
         val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -231,13 +236,11 @@ class PhotoCropStageView @JvmOverloads constructor(
         updatePhotoMatrix()
         canvas.drawBitmap(bmp, photoMatrix, bitmapPaint)
 
-        // Mask outside cropRect
         canvas.drawRect(0f, 0f, width.toFloat(), cropRect.top, maskPaint)
         canvas.drawRect(0f, cropRect.bottom, width.toFloat(), height.toFloat(), maskPaint)
         canvas.drawRect(0f, cropRect.top, cropRect.left, cropRect.bottom, maskPaint)
         canvas.drawRect(cropRect.right, cropRect.top, width.toFloat(), cropRect.bottom, maskPaint)
 
-        // 3x3 Guidelines
         val thirdW = cropRect.width() / 3f
         val thirdH = cropRect.height() / 3f
         for (i in 1..2) {
@@ -245,10 +248,8 @@ class PhotoCropStageView @JvmOverloads constructor(
             canvas.drawLine(cropRect.left, cropRect.top + thirdH * i, cropRect.right, cropRect.top + thirdH * i, gridPaint)
         }
 
-        // Crisp Blue Border
         canvas.drawRect(cropRect, borderPaint)
 
-        // 8 Handles (4 corners + 4 middle edges)
         val cx = cropRect.centerX()
         val cy = cropRect.centerY()
         val pts = arrayOf(
@@ -337,20 +338,24 @@ class PhotoCropStageView @JvmOverloads constructor(
     private fun resizeCropRect(handle: Int, dx: Float, dy: Float) {
         val minL = pad
         val minT = pad
-        val maxR = width - pad
-        val maxB = height - pad
+        val maxR = (width - pad).coerceAtLeast(pad + minBoxSize)
+        val maxB = (height - pad).coerceAtLeast(pad + minBoxSize)
 
         if (handle == 0 || handle == 2 || handle == 6) {
-            cropRect.left = (cropRect.left + dx).coerceIn(minL, cropRect.right - minBoxSize)
+            val upper = (cropRect.right - minBoxSize).coerceAtLeast(minL)
+            cropRect.left = safeClamp(cropRect.left + dx, minL, upper)
         }
         if (handle == 1 || handle == 3 || handle == 7) {
-            cropRect.right = (cropRect.right + dx).coerceIn(cropRect.left + minBoxSize, maxR)
+            val lower = (cropRect.left + minBoxSize).coerceAtMost(maxR)
+            cropRect.right = safeClamp(cropRect.right + dx, lower, maxR)
         }
         if (handle == 0 || handle == 1 || handle == 4) {
-            cropRect.top = (cropRect.top + dy).coerceIn(minT, cropRect.bottom - minBoxSize)
+            val upper = (cropRect.bottom - minBoxSize).coerceAtLeast(minT)
+            cropRect.top = safeClamp(cropRect.top + dy, minT, upper)
         }
         if (handle == 2 || handle == 3 || handle == 5) {
-            cropRect.bottom = (cropRect.bottom + dy).coerceIn(cropRect.top + minBoxSize, maxB)
+            val lower = (cropRect.top + minBoxSize).coerceAtMost(maxB)
+            cropRect.bottom = safeClamp(cropRect.bottom + dy, lower, maxB)
         }
     }
 
