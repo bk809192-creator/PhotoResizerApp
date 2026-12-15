@@ -180,14 +180,12 @@
             android:background="#FFFFFF"
             android:clipChildren="true">
 
-            <!-- Custom 60fps 1-Finger Pan + 2-Finger Pinch Zoom + 8-Handle Crop Stage -->
             <com.photoresizer.app.PhotoCropStageView
                 android:id="@+id/photoStage"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:visibility="gone" />
 
-            <!-- Side Corner Small Live Info (Real Width x Height + KB & Live Box) -->
             <TextView
                 android:id="@+id/tvLivePhotoInfo"
                 android:layout_width="wrap_content"
@@ -203,7 +201,6 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-            <!-- White Empty Placeholder -->
             <LinearLayout
                 android:id="@+id/layoutPlaceholder"
                 android:layout_width="match_parent"
@@ -358,7 +355,6 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="10dp">
 
-                <!-- Units Row: px | cm | mm | inch -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -397,7 +393,6 @@
                         android:textSize="13sp" />
                 </LinearLayout>
 
-                <!-- Always Empty Width x Height Row (User fills as desired) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -439,7 +434,6 @@
                         android:textSize="13.5sp" />
                 </LinearLayout>
 
-                <!-- Empty DPI & Empty Target KB Row (No 20K/50K preset chips) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -471,4 +465,104 @@
                         android:textSize="14sp" />
 
                     <TextView
-                        android:id="@+id/tvTargetKbL
+                        android:id="@+id/tvTargetKbLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="0.95"
+                        android:maxLines="2"
+                        android:text="𝐓𝐚𝐫𝐠𝐞𝐭 𝐊𝐁&#10;साइज़ KB"
+                        android:textColor="#1E293B"
+                        android:textSize="11.5sp" />
+
+                    <EditText
+                        android:id="@+id/etTargetKb"
+                        android:layout_width="86dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@android:drawable/edit_text"
+                        android:gravity="center"
+                        android:hint="KB"
+                        android:inputType="number"
+                        android:text=""
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnSaveJpg"
+                        android:layout_width="0dp"
+                        android:layout_height="52dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_3d_blue"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="0.95"
+                        android:maxLines="2"
+                        android:text="𝐒𝐚𝐯𝐞 𝐉𝐏𝐆&#10;JPG सेव"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:id="@+id/btnSavePdf"
+                        android:layout_width="0dp"
+                        android:layout_height="52dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_3d_teal"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="0.95"
+                        android:maxLines="2"
+                        android:text="𝐒𝐚𝐯𝐞 𝐏𝐃𝐅&#10;PDF सेव"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/progressOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#80000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_3d_card"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="22dp">
+
+            <ProgressBar
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/tvProgressMsg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:text="𝐏𝐫𝐨𝐜𝐞𝐬𝐬𝐢𝐧𝐠...&#10;कृपया प्रतीक्षा करें..."
+                android:textColor="#0F172A"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+</FrameLayout>
