@@ -272,8 +272,8 @@ class MainActivity : AppCompatActivity() {
         photoStage.onZoomChanged = { pct ->
             tvZoomVal.text = "${pct}%"
         }
+        // Only update the small corner badge — NEVER fill etWidth or etHeight!
         photoStage.onCropBoxChanged = { pxW, pxH ->
-            updateInputsFromCropPixels(pxW, pxH)
             updateLiveInfoBadge(pxW, pxH)
         }
 
@@ -323,6 +323,9 @@ class MainActivity : AppCompatActivity() {
                     if (pxW > 0 && pxH > 0) {
                         photoStage.setTargetBoxRatio(pxW, pxH)
                         updateLiveInfoBadge(pxW, pxH)
+                    } else {
+                        val (curW, curH) = photoStage.getCurrentCropPixelSize()
+                        updateLiveInfoBadge(curW, curH)
                     }
                 }
             }
@@ -343,11 +346,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
-
-        findViewById<Chip>(R.id.chip20kb).setOnClickListener { etTargetKb.setText("20") }
-        findViewById<Chip>(R.id.chip50kb).setOnClickListener { etTargetKb.setText("50") }
-        findViewById<Chip>(R.id.chip100kb).setOnClickListener { etTargetKb.setText("100") }
-        findViewById<Chip>(R.id.chip200kb).setOnClickListener { etTargetKb.setText("200") }
 
         btnSaveJpg.setOnClickListener { checkAndSave("JPG") }
         btnSavePdf.setOnClickListener { checkAndSave("PDF") }
@@ -404,30 +402,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun updateInputsFromCropPixels(pxW: Int, pxH: Int) {
-        val dpi = (etDpi.text.toString().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
-        suppressDimWatch = true
-        when (sizeUnit) {
-            "px" -> {
-                etWidth.setText(pxW.toString())
-                etHeight.setText(pxH.toString())
-            }
-            "cm" -> {
-                etWidth.setText(String.format(Locale.US, "%.2f", (pxW / dpi) * 2.54))
-                etHeight.setText(String.format(Locale.US, "%.2f", (pxH / dpi) * 2.54))
-            }
-            "mm" -> {
-                etWidth.setText(String.format(Locale.US, "%.1f", (pxW / dpi) * 25.4))
-                etHeight.setText(String.format(Locale.US, "%.1f", (pxH / dpi) * 25.4))
-            }
-            "inch" -> {
-                etWidth.setText(String.format(Locale.US, "%.2f", pxW / dpi))
-                etHeight.setText(String.format(Locale.US, "%.2f", pxH / dpi))
-            }
-        }
-        suppressDimWatch = false
-    }
-
     private fun updateLiveInfoBadge(boxW: Int, boxH: Int) {
         if (!photoStage.hasPhoto()) {
             tvLivePhotoInfo.visibility = View.GONE
@@ -435,23 +409,53 @@ class MainActivity : AppCompatActivity() {
         }
         tvLivePhotoInfo.visibility = View.VISIBLE
         val origKbStr = String.format(Locale.US, "%.0f", originalSizeKb)
-        tvLivePhotoInfo.text = "Real: ${originalWidthPx}×${originalHeightPx} px (${origKbStr} KB)\nBox: ${boxW}×${boxH} px"
+        val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
+        val unitText = when (sizeUnit) {
+            "cm" -> String.format(Locale.US, "%.2f×%.2f cm", (boxW / dpi) * 2.54, (boxH / dpi) * 2.54)
+            "mm" -> String.format(Locale.US, "%.1f×%.1f mm", (boxW / dpi) * 25.4, (boxH / dpi) * 25.4)
+            "inch" -> String.format(Locale.US, "%.2f×%.2f in", boxW / dpi, boxH / dpi)
+            else -> "${boxW}×${boxH} px"
+        }
+        tvLivePhotoInfo.text = "Photo: ${originalWidthPx}×${originalHeightPx} px (${origKbStr} KB)\nSize: $unitText"
     }
 
     private fun switchSizeUnit(newUnit: String) {
-        val (curPxW, curPxH) = if (photoStage.hasPhoto()) {
-            val typed = getTargetPixels()
-            if (typed.first > 0 && typed.second > 0) typed else photoStage.getCurrentCropPixelSize()
-        } else {
-            val typed = getTargetPixels()
-            if (typed.first > 0 && typed.second > 0) typed else Pair(0, 0)
-        }
+        val typedPx = getTargetPixels()
+        val hasTyped = (typedPx.first > 0 && typedPx.second > 0)
+
         sizeUnit = newUnit
         updateUnitChipColors()
         applyDualLanguage()
 
-        if (curPxW > 0 && curPxH > 0) {
-            updateInputsFromCropPixels(curPxW, curPxH)
+        if (hasTyped) {
+            val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
+            suppressDimWatch = true
+            val pxW = typedPx.first.toDouble()
+            val pxH = typedPx.second.toDouble()
+            when (newUnit) {
+                "px" -> {
+                    etWidth.setText(pxW.toInt().toString())
+                    etHeight.setText(pxH.toInt().toString())
+                }
+                "cm" -> {
+                    etWidth.setText(String.format(Locale.US, "%.2f", (pxW / dpi) * 2.54))
+                    etHeight.setText(String.format(Locale.US, "%.2f", (pxH / dpi) * 2.54))
+                }
+                "mm" -> {
+                    etWidth.setText(String.format(Locale.US, "%.1f", (pxW / dpi) * 25.4))
+                    etHeight.setText(String.format(Locale.US, "%.1f", (pxH / dpi) * 25.4))
+                }
+                "inch" -> {
+                    etWidth.setText(String.format(Locale.US, "%.2f", pxW / dpi))
+                    etHeight.setText(String.format(Locale.US, "%.2f", pxH / dpi))
+                }
+            }
+            suppressDimWatch = false
+        }
+
+        if (photoStage.hasPhoto()) {
+            val (w, h) = if (hasTyped) typedPx else photoStage.getCurrentCropPixelSize()
+            updateLiveInfoBadge(w, h)
         }
     }
 
@@ -467,9 +471,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun getTargetPixels(): Pair<Int, Int> {
-        val wVal = etWidth.text.toString().toDoubleOrNull() ?: 0.0
-        val hVal = etHeight.text.toString().toDoubleOrNull() ?: 0.0
-        val dpi = (etDpi.text.toString().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
+        val wVal = etWidth.text.toString().trim().toDoubleOrNull() ?: 0.0
+        val hVal = etHeight.text.toString().trim().toDoubleOrNull() ?: 0.0
+        if (wVal <= 0.0 || hVal <= 0.0) return Pair(0, 0)
+        val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
         val pxW = when (sizeUnit) {
             "cm" -> ((wVal / 2.54) * dpi).toInt()
             "mm" -> ((wVal / 25.4) * dpi).toInt()
@@ -753,12 +758,20 @@ class MainActivity : AppCompatActivity() {
                 tvAngleVal.text = "0°"
                 tvZoomVal.text = "100%"
 
+                // Keep Width & Height empty as requested!
                 layoutPlaceholder.visibility = View.GONE
                 photoStage.visibility = View.VISIBLE
                 photoStage.setPhoto(bmp, resetTransform = true)
 
-                updateInputsFromCropPixels(bmp.width, bmp.height)
-                updateLiveInfoBadge(bmp.width, bmp.height)
+                val typed = getTargetPixels()
+                if (typed.first > 0 && typed.second > 0) {
+                    photoStage.post {
+                        photoStage.setTargetBoxRatio(typed.first, typed.second)
+                        updateLiveInfoBadge(typed.first, typed.second)
+                    }
+                } else {
+                    updateLiveInfoBadge(bmp.width, bmp.height)
+                }
             }
         }.start()
     }
@@ -1074,7 +1087,7 @@ class MainActivity : AppCompatActivity() {
         val hasTargetKb = kbStr.isNotEmpty()
         val targetKb = if (hasTargetKb) (kbStr.toIntOrNull() ?: 50).coerceAtLeast(MIN_FILE_KB) else 0
         val targetBytes = if (hasTargetKb) maxOf(targetKb * 1024L, MIN_FILE_BYTES) else Long.MAX_VALUE
-        val dpi = (etDpi.text.toString().toIntOrNull() ?: 300).coerceIn(72, 1200)
+        val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200)
 
         tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
         progressOverlay.visibility = View.VISIBLE
