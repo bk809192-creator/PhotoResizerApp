@@ -187,7 +187,7 @@
                 android:layout_height="match_parent"
                 android:visibility="gone" />
 
-            <!-- Side Corner Small Live Info (Real Width x Height + KB) -->
+            <!-- Side Corner Small Live Info (Real Width x Height + KB & Live Box) -->
             <TextView
                 android:id="@+id/tvLivePhotoInfo"
                 android:layout_width="wrap_content"
@@ -358,7 +358,7 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="10dp">
 
-                <!-- Units Row: px | cm | mm | inch (No Free, No Apply!) -->
+                <!-- Units Row: px | cm | mm | inch -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -397,7 +397,7 @@
                         android:textSize="13sp" />
                 </LinearLayout>
 
-                <!-- Live Width x Height Row -->
+                <!-- Always Empty Width x Height Row (User fills as desired) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -439,12 +439,12 @@
                         android:textSize="13.5sp" />
                 </LinearLayout>
 
-                <!-- Empty DPI & Empty Target KB Row -->
+                <!-- Empty DPI & Empty Target KB Row (No 20K/50K preset chips) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:gravity="center_vertical"
+                    android:gravity="center"
                     android:orientation="horizontal">
 
                     <TextView
@@ -456,166 +456,19 @@
                         android:maxLines="2"
                         android:text="𝐃𝐏𝐈&#10;डीपीआई"
                         android:textColor="#1E293B"
-                        android:textSize="11sp" />
+                        android:textSize="11.5sp" />
 
                     <EditText
                         android:id="@+id/etDpi"
-                        android:layout_width="56dp"
+                        android:layout_width="86dp"
                         android:layout_height="40dp"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="6dp"
                         android:background="@android:drawable/edit_text"
                         android:gravity="center"
-                        android:hint="300"
+                        android:hint="DPI"
                         android:inputType="number"
                         android:text=""
                         android:textSize="14sp" />
 
                     <TextView
-                        android:id="@+id/tvTargetKbLabel"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:gravity="center"
-                        android:lineSpacingMultiplier="0.95"
-                        android:maxLines="2"
-                        android:text="𝐓𝐚𝐫𝐠𝐞𝐭 𝐊𝐁&#10;साइज़ KB"
-                        android:textColor="#1E293B"
-                        android:textSize="11sp" />
-
-                    <EditText
-                        android:id="@+id/etTargetKb"
-                        android:layout_width="56dp"
-                        android:layout_height="40dp"
-                        android:layout_marginStart="4dp"
-                        android:background="@android:drawable/edit_text"
-                        android:gravity="center"
-                        android:hint="KB"
-                        android:inputType="number"
-                        android:text=""
-                        android:textSize="14sp" />
-
-                    <HorizontalScrollView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:layout_weight="1"
-                        android:scrollbars="none">
-
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip20kb"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="4dp"
-                                android:text="20K"
-                                android:textSize="12.5sp" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip50kb"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="4dp"
-                                android:text="50K"
-                                android:textSize="12.5sp" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip100kb"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="4dp"
-                                android:text="100K"
-                                android:textSize="12.5sp" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chip200kb"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="200K"
-                                android:textSize="12.5sp" />
-                        </LinearLayout>
-                    </HorizontalScrollView>
-                </LinearLayout>
-
-                <!-- 3D Save Buttons -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/btnSaveJpg"
-                        android:layout_width="0dp"
-                        android:layout_height="52dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_3d_blue"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:lineSpacingMultiplier="0.95"
-                        android:maxLines="2"
-                        android:text="𝐒𝐚𝐯𝐞 𝐉𝐏𝐆&#10;JPG सेव"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
-
-                    <TextView
-                        android:id="@+id/btnSavePdf"
-                        android:layout_width="0dp"
-                        android:layout_height="52dp"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_3d_teal"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:lineSpacingMultiplier="0.95"
-                        android:maxLines="2"
-                        android:text="𝐒𝐚𝐯𝐞 𝐏𝐃𝐅&#10;PDF सेव"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
-                </LinearLayout>
-            </LinearLayout>
-        </ScrollView>
-    </LinearLayout>
-
-    <!-- Progress Overlay -->
-    <FrameLayout
-        android:id="@+id/progressOverlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="#80000000"
-        android:clickable="true"
-        android:focusable="true"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:background="@drawable/bg_3d_card"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="22dp">
-
-            <ProgressBar
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-
-            <TextView
-                android:id="@+id/tvProgressMsg"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:text="𝐏𝐫𝐨𝐜𝐞𝐬𝐬𝐢𝐧𝐠...&#10;कृपया प्रतीक्षा करें..."
-                android:textColor="#0F172A"
-                android:textSize="13.5sp" />
-        </LinearLayout>
-    </FrameLayout>
-
-</FrameLayout>
+                        android:id="@+id/tvTargetKbL
