@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 class PhotoCropStageView @JvmOverloads constructor(
@@ -31,6 +32,7 @@ class PhotoCropStageView @JvmOverloads constructor(
     private var panX = 0f
     private var panY = 0f
 
+    private var showCropBox = false
     private val cropRect = RectF()
     private var hasInitialized = false
 
@@ -68,6 +70,7 @@ class PhotoCropStageView @JvmOverloads constructor(
     private var lastTouchX = 0f
     private var lastTouchY = 0f
 
+    // 2.6x amplified pinch zoom so small finger+thumb movement zooms 1%..500% easily!
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
             pinchZoomFloat = zoomPct.toFloat()
@@ -78,7 +81,8 @@ class PhotoCropStageView @JvmOverloads constructor(
 
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             if (bitmap == null) return false
-            pinchZoomFloat = (pinchZoomFloat * detector.scaleFactor).coerceIn(1f, 500f)
+            val amplifiedFactor = detector.scaleFactor.toDouble().pow(2.6).toFloat()
+            pinchZoomFloat = (pinchZoomFloat * amplifiedFactor).coerceIn(1f, 500f)
             val next = pinchZoomFloat.roundToInt().coerceIn(1, 500)
             if (next != zoomPct) {
                 zoomPct = next
@@ -101,6 +105,7 @@ class PhotoCropStageView @JvmOverloads constructor(
             angleDeg = 0f
             panX = 0f
             panY = 0f
+            showCropBox = false
             hasInitialized = false
         }
         if (width > 0 && height > 0 && bmp != null) {
@@ -109,6 +114,18 @@ class PhotoCropStageView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun setShowCropBox(show: Boolean) {
+        if (showCropBox != show) {
+            showCropBox = show
+            if (show && bitmap != null && width > 0 && height > 0 && !hasInitialized) {
+                initLayout(bitmap!!)
+            }
+            invalidate()
+            notifyCropSize()
+        }
+    }
+
+    fun isCropBoxVisible(): Boolean = showCropBox
     fun hasPhoto(): Boolean = bitmap != null
     fun getZoomPercent(): Int = zoomPct
 
@@ -125,18 +142,22 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     fun setTargetBoxRatio(reqW: Int, reqH: Int) {
         val bmp = bitmap ?: return
-        if (width <= 0 || height <= 0 || reqW <= 0 || reqH <= 0) return
+        showCropBox = true
+        if (width <= 0 || height <= 0 || reqW <= 0 || reqH <= 0) {
+            invalidate()
+            return
+        }
         if (!hasInitialized) initLayout(bmp)
 
         val maxW = (width - pad * 2f).coerceAtLeast(minBoxSize)
         val maxH = (height - pad * 2f).coerceAtLeast(minBoxSize)
-        val rawRatio = reqW.toDouble() / reqH.toDouble()
-        val ratio = rawRatio.coerceIn(0.05, 20.0).toFloat()
+        val ratio = (reqW.toDouble() / reqH.toDouble()).coerceIn(0.05, 20.0).toFloat()
 
         val dispW = bmp.width * baseScale * (zoomPct / 100f)
-        val refW = safeClamp(dispW, minBoxSize, maxW)
+        val dispH = bmp.height * baseScale * (zoomPct / 100f)
+        val targetRefW = maxOf(dispW, dispH * ratio).coerceIn(minBoxSize, maxW)
 
-        var newW = refW
+        var newW = targetRefW
         var newH = newW / ratio
         if (newH > maxH) {
             newH = maxH
@@ -155,15 +176,17 @@ class PhotoCropStageView @JvmOverloads constructor(
             newW = safeClamp(newH * ratio, minBoxSize, maxW)
         }
 
-        val cx = safeClamp(cropRect.centerX(), pad + newW / 2f, width - pad - newW / 2f)
-        val cy = safeClamp(cropRect.centerY(), pad + newH / 2f, height - pad - newH / 2f)
+        val cx = width / 2f
+        val cy = height / 2f
         cropRect.set(cx - newW / 2f, cy - newH / 2f, cx + newW / 2f, cy + newH / 2f)
         invalidate()
     }
 
     fun getCurrentCropPixelSize(): Pair<Int, Int> {
         val bmp = bitmap ?: return Pair(0, 0)
-        if (!hasInitialized || cropRect.isEmpty) return Pair(bmp.width, bmp.height)
+        if (!showCropBox || !hasInitialized || cropRect.isEmpty) {
+            return Pair(bmp.width, bmp.height)
+        }
         val totalScale = (baseScale * (zoomPct / 100f)).coerceAtLeast(0.001f)
         val pxW = (cropRect.width() / totalScale).roundToInt().coerceAtLeast(1)
         val pxH = (cropRect.height() / totalScale).roundToInt().coerceAtLeast(1)
@@ -172,21 +195,29 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     fun exportCroppedBitmap(exactOutW: Int = 0, exactOutH: Int = 0): Bitmap? {
         val bmp = bitmap ?: return null
-        if (!hasInitialized || cropRect.isEmpty) return bmp
+        if (!hasInitialized) return bmp
+
+        val activeRect = if (showCropBox && !cropRect.isEmpty) {
+            cropRect
+        } else {
+            val dw = bmp.width * baseScale
+            val dh = bmp.height * baseScale
+            RectF((width - dw) / 2f, (height - dh) / 2f, (width + dw) / 2f, (height + dh) / 2f)
+        }
 
         val totalScale = (baseScale * (zoomPct / 100f)).coerceAtLeast(0.001f)
-        val naturalW = (cropRect.width() / totalScale).roundToInt().coerceIn(20, 4096)
-        val naturalH = (cropRect.height() / totalScale).roundToInt().coerceIn(20, 4096)
+        val naturalW = (activeRect.width() / totalScale).roundToInt().coerceIn(20, 4096)
+        val naturalH = (activeRect.height() / totalScale).roundToInt().coerceIn(20, 4096)
 
         val outW = if (exactOutW > 0) exactOutW.coerceIn(20, 4096) else naturalW
         val outH = if (exactOutH > 0) exactOutH.coerceIn(20, 4096) else naturalH
 
         updatePhotoMatrix()
         val exportMatrix = Matrix(photoMatrix)
-        exportMatrix.postTranslate(-cropRect.left, -cropRect.top)
+        exportMatrix.postTranslate(-activeRect.left, -activeRect.top)
         exportMatrix.postScale(
-            outW.toFloat() / cropRect.width().coerceAtLeast(1f),
-            outH.toFloat() / cropRect.height().coerceAtLeast(1f)
+            outW.toFloat() / activeRect.width().coerceAtLeast(1f),
+            outH.toFloat() / activeRect.height().coerceAtLeast(1f)
         )
 
         val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
@@ -210,10 +241,21 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val bmp = bitmap
-        if (w > 0 && h > 0 && bmp != null && !hasInitialized) {
+        val bmp = bitmap ?: return
+        if (w <= 0 || h <= 0) return
+        if (!hasInitialized) {
             initLayout(bmp)
             notifyCropSize()
+        } else if (oldh > 0 && h != oldh) {
+            // Keep cropRect smoothly centered when keyboard opens or closes
+            cropRect.offset(0f, (h - oldh) / 2f)
+            val maxW = (w - pad * 2f).coerceAtLeast(minBoxSize)
+            val maxH = (h - pad * 2f).coerceAtLeast(minBoxSize)
+            val cw = cropRect.width().coerceIn(minBoxSize, maxW)
+            val ch = cropRect.height().coerceIn(minBoxSize, maxH)
+            val cx = safeClamp(cropRect.centerX(), pad + cw / 2f, w - pad - cw / 2f)
+            val cy = safeClamp(cropRect.centerY(), pad + ch / 2f, h - pad - ch / 2f)
+            cropRect.set(cx - cw / 2f, cy - ch / 2f, cx + cw / 2f, cy + ch / 2f)
         }
     }
 
@@ -235,6 +277,8 @@ class PhotoCropStageView @JvmOverloads constructor(
 
         updatePhotoMatrix()
         canvas.drawBitmap(bmp, photoMatrix, bitmapPaint)
+
+        if (!showCropBox) return
 
         canvas.drawRect(0f, 0f, width.toFloat(), cropRect.top, maskPaint)
         canvas.drawRect(0f, cropRect.bottom, width.toFloat(), height.toFloat(), maskPaint)
@@ -283,7 +327,7 @@ class PhotoCropStageView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 lastTouchX = event.x
                 lastTouchY = event.y
-                activeHandle = findHitHandle(event.x, event.y)
+                activeHandle = if (showCropBox) findHitHandle(event.x, event.y) else -1
                 isPanning = (activeHandle == -1)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -292,7 +336,7 @@ class PhotoCropStageView @JvmOverloads constructor(
                 lastTouchX = event.x
                 lastTouchY = event.y
 
-                if (activeHandle != -1) {
+                if (activeHandle != -1 && showCropBox) {
                     resizeCropRect(activeHandle, dx, dy)
                     invalidate()
                     notifyCropSize()
