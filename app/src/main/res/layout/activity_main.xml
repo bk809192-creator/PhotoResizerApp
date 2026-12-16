@@ -257,7 +257,7 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Real-Time Zoom (1% to 500%) & Smooth Rotate Slider Strip -->
+        <!-- Real-Time Zoom (1% to 500%) & Fine Slow Rotate Slider Strip -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -321,8 +321,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:max="360"
-                android:progress="180" />
+                android:max="180"
+                android:progress="90" />
 
             <TextView
                 android:id="@+id/btnRotate90"
@@ -355,44 +355,61 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="10dp">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <!-- Crop Toggle + Units Row: Crop | px | cm | mm | inch -->
+                <HorizontalScrollView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:orientation="horizontal">
+                    android:layout_gravity="center_horizontal"
+                    android:scrollbars="none">
 
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/chipPx"
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:text="𝐩𝐱"
-                        android:textSize="13sp" />
+                        android:gravity="center"
+                        android:orientation="horizontal">
 
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/chipCm"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:text="𝐜𝐦"
-                        android:textSize="13sp" />
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCropToggle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:text="✂️ 𝐂𝐫𝐨𝐩"
+                            android:textSize="12.5sp" />
 
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/chipMm"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:text="𝐦𝐦"
-                        android:textSize="13sp" />
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipPx"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="5dp"
+                            android:text="𝐩𝐱"
+                            android:textSize="13sp" />
 
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/chipInch"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="𝐢𝐧𝐜𝐡"
-                        android:textSize="13sp" />
-                </LinearLayout>
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="5dp"
+                            android:text="𝐜𝐦"
+                            android:textSize="13sp" />
 
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipMm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="5dp"
+                            android:text="𝐦𝐦"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipInch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="𝐢𝐧𝐜𝐡"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <!-- Always Empty Width x Height Row -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -434,6 +451,7 @@
                         android:textSize="13.5sp" />
                 </LinearLayout>
 
+                <!-- Empty DPI & Empty Target KB Row -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -489,6 +507,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
+                <!-- 3D Save Buttons -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
