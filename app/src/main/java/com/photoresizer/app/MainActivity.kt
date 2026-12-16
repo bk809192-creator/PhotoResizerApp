@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSaveJpg: TextView
     private lateinit var btnSavePdf: TextView
 
+    private lateinit var chipCropToggle: Chip
     private lateinit var chipPx: Chip
     private lateinit var chipCm: Chip
     private lateinit var chipMm: Chip
@@ -121,7 +122,9 @@ class MainActivity : AppCompatActivity() {
     private var bgPreviewImageView: ImageView? = null
     private var bgEditedBitmap: Bitmap? = null
 
-    private var currentAngle = 0f
+    private var base90Angle = 0f
+    private var fineSliderAngle = 0f
+    private var manualCropEnabled = false
     private var sizeUnit = "px"
     private var suppressDimWatch = false
 
@@ -216,6 +219,8 @@ class MainActivity : AppCompatActivity() {
         tvTargetKbLabel = findViewById(R.id.tvTargetKbLabel)
         tvProgressMsg = findViewById(R.id.tvProgressMsg)
         seekRotate = findViewById(R.id.seekRotate)
+        seekRotate.max = 180
+        seekRotate.progress = 90
 
         btnLangPick = findViewById(R.id.btnLangPick)
         btnPickGalleryEmpty = findViewById(R.id.btnPickGalleryEmpty)
@@ -223,6 +228,7 @@ class MainActivity : AppCompatActivity() {
         btnSaveJpg = findViewById(R.id.btnSaveJpg)
         btnSavePdf = findViewById(R.id.btnSavePdf)
 
+        chipCropToggle = findViewById(R.id.chipCropToggle)
         chipPx = findViewById(R.id.chipPx)
         chipCm = findViewById(R.id.chipCm)
         chipMm = findViewById(R.id.chipMm)
@@ -272,7 +278,6 @@ class MainActivity : AppCompatActivity() {
         photoStage.onZoomChanged = { pct ->
             tvZoomVal.text = "${pct}%"
         }
-        // Only update the small corner badge — NEVER fill etWidth or etHeight!
         photoStage.onCropBoxChanged = { pxW, pxH ->
             updateLiveInfoBadge(pxW, pxH)
         }
@@ -282,14 +287,11 @@ class MainActivity : AppCompatActivity() {
 
         tvZoomVal.setOnClickListener { showCustomZoomDialog() }
 
+        // Slow & fine rotation: 0.5 degree per step (-45° to +45°)!
         seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                val angle = (progress - 180).toFloat()
-                currentAngle = angle
-                tvAngleVal.text = "${angle.toInt()}°"
-                if (photoStage.hasPhoto()) {
-                    photoStage.setRotationAngle(angle)
-                }
+                fineSliderAngle = (progress - 90) * 0.5f
+                applyCombinedRotation()
             }
 
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -301,12 +303,19 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            var next = currentAngle + 90f
-            if (next > 180f) next -= 360f
-            currentAngle = next
-            seekRotate.progress = (next + 180).toInt().coerceIn(0, 360)
-            tvAngleVal.text = "${next.toInt()}°"
-            photoStage.setRotationAngle(next)
+            base90Angle = (base90Angle + 90f) % 360f
+            applyCombinedRotation()
+        }
+
+        chipCropToggle.setOnClickListener {
+            if (!photoStage.hasPhoto()) {
+                Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val next = !photoStage.isCropBoxVisible()
+            manualCropEnabled = next
+            photoStage.setShowCropBox(next)
+            updateUnitChipColors()
         }
 
         chipPx.setOnClickListener { switchSizeUnit("px") }
@@ -322,8 +331,13 @@ class MainActivity : AppCompatActivity() {
                     val (pxW, pxH) = getTargetPixels()
                     if (pxW > 0 && pxH > 0) {
                         photoStage.setTargetBoxRatio(pxW, pxH)
+                        updateUnitChipColors()
                         updateLiveInfoBadge(pxW, pxH)
                     } else {
+                        if (!manualCropEnabled) {
+                            photoStage.setShowCropBox(false)
+                            updateUnitChipColors()
+                        }
                         val (curW, curH) = photoStage.getCurrentCropPixelSize()
                         updateLiveInfoBadge(curW, curH)
                     }
@@ -349,6 +363,16 @@ class MainActivity : AppCompatActivity() {
 
         btnSaveJpg.setOnClickListener { checkAndSave("JPG") }
         btnSavePdf.setOnClickListener { checkAndSave("PDF") }
+    }
+
+    private fun applyCombinedRotation() {
+        var total = base90Angle + fineSliderAngle
+        if (total > 180f) total -= 360f
+        if (total < -180f) total += 360f
+        tvAngleVal.text = if (total % 1f == 0f) "${total.toInt()}°" else String.format(Locale.US, "%.1f°", total)
+        if (photoStage.hasPhoto()) {
+            photoStage.setRotationAngle(total)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -460,6 +484,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateUnitChipColors() {
+        val cropActive = photoStage.hasPhoto() && photoStage.isCropBoxVisible()
+        chipCropToggle.chipBackgroundColor = ColorStateList.valueOf(
+            Color.parseColor(if (cropActive) "#0D9488" else "#F1F5F9")
+        )
+        chipCropToggle.setTextColor(if (cropActive) Color.WHITE else Color.parseColor("#0F172A"))
+
         val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
         val inactiveBg = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
         val pairs = listOf(chipPx to "px", chipCm to "cm", chipMm to "mm", chipInch to "inch")
@@ -753,23 +783,27 @@ class MainActivity : AppCompatActivity() {
                 originalHeightPx = if (realH > 0) realH else bmp.height
                 originalSizeKb = if (kbSize > 0) kbSize else (bmp.byteCount / 1024.0)
 
-                currentAngle = 0f
-                seekRotate.progress = 180
+                base90Angle = 0f
+                fineSliderAngle = 0f
+                manualCropEnabled = false
+                seekRotate.progress = 90
                 tvAngleVal.text = "0°"
                 tvZoomVal.text = "100%"
 
-                // Keep Width & Height empty as requested!
                 layoutPlaceholder.visibility = View.GONE
                 photoStage.visibility = View.VISIBLE
+                // Starts clean WITHOUT blue box!
                 photoStage.setPhoto(bmp, resetTransform = true)
 
                 val typed = getTargetPixels()
                 if (typed.first > 0 && typed.second > 0) {
                     photoStage.post {
                         photoStage.setTargetBoxRatio(typed.first, typed.second)
+                        updateUnitChipColors()
                         updateLiveInfoBadge(typed.first, typed.second)
                     }
                 } else {
+                    updateUnitChipColors()
                     updateLiveInfoBadge(bmp.width, bmp.height)
                 }
             }
