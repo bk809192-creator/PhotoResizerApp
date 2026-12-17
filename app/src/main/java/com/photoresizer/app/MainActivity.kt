@@ -66,6 +66,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -101,6 +103,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSavePdf: TextView
 
     private lateinit var chipCropToggle: Chip
+    private lateinit var chipAspectMode: Chip
     private lateinit var chipPx: Chip
     private lateinit var chipCm: Chip
     private lateinit var chipMm: Chip
@@ -124,7 +127,7 @@ class MainActivity : AppCompatActivity() {
 
     private var base90Angle = 0f
     private var fineSliderAngle = 0f
-    private var manualCropEnabled = false
+    private var lockOriginalAspect = true
     private var sizeUnit = "px"
     private var suppressDimWatch = false
 
@@ -197,6 +200,7 @@ class MainActivity : AppCompatActivity() {
         setupBannerAd()
         setupListeners()
         setupKeyboardScrollHelper()
+        photoStage.setLockOriginalAspect(lockOriginalAspect)
         updateUnitChipColors()
         applyDualLanguage()
     }
@@ -229,6 +233,7 @@ class MainActivity : AppCompatActivity() {
         btnSavePdf = findViewById(R.id.btnSavePdf)
 
         chipCropToggle = findViewById(R.id.chipCropToggle)
+        chipAspectMode = findViewById(R.id.chipAspectMode)
         chipPx = findViewById(R.id.chipPx)
         chipCm = findViewById(R.id.chipCm)
         chipMm = findViewById(R.id.chipMm)
@@ -265,6 +270,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun getActivePhotoAspectRatio(): Double {
+        if (originalWidthPx <= 0 || originalHeightPx <= 0) return 1.0
+        val total = abs((base90Angle + fineSliderAngle).roundToInt()) % 180
+        return if (total in 45..135) {
+            originalHeightPx.toDouble() / originalWidthPx.toDouble()
+        } else {
+            originalWidthPx.toDouble() / originalHeightPx.toDouble()
+        }
+    }
+
+    private fun formatForUnit(value: Double): String {
+        return when (sizeUnit) {
+            "px" -> value.roundToInt().coerceAtLeast(1).toString()
+            "mm" -> String.format(Locale.US, "%.1f", value)
+            else -> String.format(Locale.US, "%.2f", value)
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun setupListeners() {
         findViewById<View>(R.id.btnGallery).setOnClickListener { openGallery() }
@@ -292,7 +315,6 @@ class MainActivity : AppCompatActivity() {
 
         tvZoomVal.setOnClickListener { showCustomZoomDialog() }
 
-        // Slow & fine rotation: 0.5 degree per step (-45° to +45°)!
         seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 fineSliderAngle = (progress - 90) * 0.5f
@@ -318,9 +340,32 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val next = !photoStage.isCropBoxVisible()
-            manualCropEnabled = next
             photoStage.setShowCropBox(next)
             updateUnitChipColors()
+        }
+
+        chipAspectMode.setOnClickListener {
+            lockOriginalAspect = !lockOriginalAspect
+            photoStage.setLockOriginalAspect(lockOriginalAspect)
+            updateUnitChipColors()
+            if (lockOriginalAspect && photoStage.hasPhoto()) {
+                val wVal = etWidth.text.toString().trim().toDoubleOrNull()
+                if (wVal != null && wVal > 0) {
+                    val ratio = getActivePhotoAspectRatio()
+                    suppressDimWatch = true
+                    etHeight.setText(formatForUnit(wVal / ratio))
+                    suppressDimWatch = false
+                }
+            }
+            if (photoStage.hasPhoto()) {
+                val (pxW, pxH) = getTargetPixels()
+                if (pxW > 0 && pxH > 0) {
+                    updateLiveInfoBadge(pxW, pxH)
+                } else {
+                    val (cw, ch) = photoStage.getCurrentCropPixelSize()
+                    updateLiveInfoBadge(cw, ch)
+                }
+            }
         }
 
         chipPx.setOnClickListener { switchSizeUnit("px") }
@@ -328,25 +373,59 @@ class MainActivity : AppCompatActivity() {
         chipMm.setOnClickListener { switchSizeUnit("mm") }
         chipInch.setOnClickListener { switchSizeUnit("inch") }
 
-        val dimWatcher = object : TextWatcher {
+        etWidth.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!suppressDimWatch && photoStage.hasPhoto()) {
-                    // Automatically turn OFF manual Crop when Width or Height is entered!
-                    turnOffCropOnSizeInput()
-                    val (pxW, pxH) = getTargetPixels()
-                    if (pxW > 0 && pxH > 0) {
-                        updateLiveInfoBadge(pxW, pxH)
+                if (suppressDimWatch || !photoStage.hasPhoto()) return
+                turnOffCropOnSizeInput()
+                if (lockOriginalAspect && etWidth.hasFocus() && originalWidthPx > 0 && originalHeightPx > 0) {
+                    val wVal = s?.toString()?.trim()?.toDoubleOrNull()
+                    suppressDimWatch = true
+                    if (wVal != null && wVal > 0.0) {
+                        val hVal = wVal / getActivePhotoAspectRatio()
+                        etHeight.setText(formatForUnit(hVal))
                     } else {
-                        val (curW, curH) = photoStage.getCurrentCropPixelSize()
-                        updateLiveInfoBadge(curW, curH)
+                        etHeight.setText("")
                     }
+                    suppressDimWatch = false
+                }
+                val (pxW, pxH) = getTargetPixels()
+                if (pxW > 0 && pxH > 0) {
+                    updateLiveInfoBadge(pxW, pxH)
+                } else {
+                    val (curW, curH) = photoStage.getCurrentCropPixelSize()
+                    updateLiveInfoBadge(curW, curH)
                 }
             }
-        }
-        etWidth.addTextChangedListener(dimWatcher)
-        etHeight.addTextChangedListener(dimWatcher)
+        })
+
+        etHeight.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (suppressDimWatch || !photoStage.hasPhoto()) return
+                turnOffCropOnSizeInput()
+                if (lockOriginalAspect && etHeight.hasFocus() && originalWidthPx > 0 && originalHeightPx > 0) {
+                    val hVal = s?.toString()?.trim()?.toDoubleOrNull()
+                    suppressDimWatch = true
+                    if (hVal != null && hVal > 0.0) {
+                        val wVal = hVal * getActivePhotoAspectRatio()
+                        etWidth.setText(formatForUnit(wVal))
+                    } else {
+                        etWidth.setText("")
+                    }
+                    suppressDimWatch = false
+                }
+                val (pxW, pxH) = getTargetPixels()
+                if (pxW > 0 && pxH > 0) {
+                    updateLiveInfoBadge(pxW, pxH)
+                } else {
+                    val (curW, curH) = photoStage.getCurrentCropPixelSize()
+                    updateLiveInfoBadge(curW, curH)
+                }
+            }
+        })
 
         etDpi.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -371,6 +450,8 @@ class MainActivity : AppCompatActivity() {
                 val cropped = photoStage.exportCroppedBitmap()
                 if (cropped != null) {
                     originalUprightBitmap = cropped
+                    originalWidthPx = cropped.width
+                    originalHeightPx = cropped.height
                     base90Angle = 0f
                     fineSliderAngle = 0f
                     seekRotate.progress = 90
@@ -379,7 +460,6 @@ class MainActivity : AppCompatActivity() {
                     photoStage.setPhoto(cropped, resetTransform = true)
                 }
             }
-            manualCropEnabled = false
             photoStage.setShowCropBox(false)
             updateUnitChipColors()
         }
@@ -509,6 +589,16 @@ class MainActivity : AppCompatActivity() {
             Color.parseColor(if (cropActive) "#0D9488" else "#F1F5F9")
         )
         chipCropToggle.setTextColor(if (cropActive) Color.WHITE else Color.parseColor("#0F172A"))
+
+        chipAspectMode.chipBackgroundColor = ColorStateList.valueOf(
+            Color.parseColor(if (lockOriginalAspect) "#1E40AF" else "#F1F5F9")
+        )
+        chipAspectMode.setTextColor(if (lockOriginalAspect) Color.WHITE else Color.parseColor("#0F172A"))
+        chipAspectMode.text = if (lockOriginalAspect) {
+            "🔒 " + toBoldSerif("Original")
+        } else {
+            "🔓 " + toBoldSerif("Freeform")
+        }
 
         val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
         val inactiveBg = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
@@ -808,7 +898,6 @@ class MainActivity : AppCompatActivity() {
 
                 base90Angle = 0f
                 fineSliderAngle = 0f
-                manualCropEnabled = false
                 seekRotate.progress = 90
                 tvAngleVal.text = "0°"
                 tvZoomVal.text = "100%"
