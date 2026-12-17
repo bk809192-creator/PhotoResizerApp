@@ -355,7 +355,7 @@
                 android:paddingTop="6dp"
                 android:paddingBottom="10dp">
 
-                <!-- Crop + Original/Freeform + Units Row -->
+                <!-- Crop + Units Row (No Original chip!) -->
                 <HorizontalScrollView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -372,17 +372,9 @@
                             android:id="@+id/chipCropToggle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="5dp"
+                            android:layout_marginEnd="6dp"
                             android:text="✂️ 𝐂𝐫𝐨𝐩"
-                            android:textSize="12sp" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipAspectMode"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="5dp"
-                            android:text="🔒 𝐎𝐫𝐢𝐠𝐢𝐧𝐚𝐥"
-                            android:textSize="12sp" />
+                            android:textSize="12.5sp" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipPx"
