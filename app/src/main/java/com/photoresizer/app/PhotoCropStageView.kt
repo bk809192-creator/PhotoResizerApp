@@ -34,6 +34,7 @@ class PhotoCropStageView @JvmOverloads constructor(
     private var panY = 0f
 
     private var showCropBox = false
+    private var lockOriginalAspect = true
     private val cropRect = RectF()
     private var hasInitialized = false
 
@@ -69,7 +70,7 @@ class PhotoCropStageView @JvmOverloads constructor(
     private val touchSlop = 32f * dp
     private val minBoxSize = 44f * dp
 
-    private var activeHandle = -1 // 0=TL, 1=TR, 2=BL, 3=BR
+    private var activeHandle = -1
     private var isPanning = false
     private var lastTouchX = 0f
     private var lastTouchY = 0f
@@ -117,13 +118,24 @@ class PhotoCropStageView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun setLockOriginalAspect(lock: Boolean) {
+        lockOriginalAspect = lock
+        if (lock && showCropBox && bitmap != null && hasInitialized) {
+            val bounds = getPhotoDisplayBounds()
+            cropRect.set(bounds)
+            invalidate()
+            notifyCropSize()
+        }
+    }
+
+    fun isOriginalAspectLocked(): Boolean = lockOriginalAspect
+
     fun setShowCropBox(show: Boolean) {
         if (showCropBox != show) {
             showCropBox = show
             if (show && bitmap != null && width > 0 && height > 0) {
                 if (!hasInitialized) initLayout(bitmap!!)
-                val bounds = getPhotoDisplayBounds()
-                cropRect.set(bounds)
+                cropRect.set(getPhotoDisplayBounds())
             }
             invalidate()
             notifyCropSize()
@@ -189,10 +201,20 @@ class PhotoCropStageView @JvmOverloads constructor(
         updatePhotoMatrix()
         val exportMatrix = Matrix(photoMatrix)
         exportMatrix.postTranslate(-activeRect.left, -activeRect.top)
-        exportMatrix.postScale(
-            outW.toFloat() / activeRect.width().coerceAtLeast(1f),
-            outH.toFloat() / activeRect.height().coerceAtLeast(1f)
-        )
+
+        val sx = outW.toFloat() / activeRect.width().coerceAtLeast(1f)
+        val sy = outH.toFloat() / activeRect.height().coerceAtLeast(1f)
+
+        if (lockOriginalAspect && exactOutW > 0 && exactOutH > 0) {
+            // Never stretch or squish in Original mode: use uniform scale centered!
+            val uniform = minOf(sx, sy)
+            val drawnW = activeRect.width() * uniform
+            val drawnH = activeRect.height() * uniform
+            exportMatrix.postScale(uniform, uniform)
+            exportMatrix.postTranslate((outW - drawnW) / 2f, (outH - drawnH) / 2f)
+        } else {
+            exportMatrix.postScale(sx, sy)
+        }
 
         val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -274,13 +296,11 @@ class PhotoCropStageView @JvmOverloads constructor(
 
         if (!showCropBox) return
 
-        // Dark mask outside cropRect
         canvas.drawRect(0f, 0f, width.toFloat(), cropRect.top, maskPaint)
         canvas.drawRect(0f, cropRect.bottom, width.toFloat(), height.toFloat(), maskPaint)
         canvas.drawRect(0f, cropRect.top, cropRect.left, cropRect.bottom, maskPaint)
         canvas.drawRect(cropRect.right, cropRect.top, width.toFloat(), cropRect.bottom, maskPaint)
 
-        // 3x3 Guidelines
         val thirdW = cropRect.width() / 3f
         val thirdH = cropRect.height() / 3f
         for (i in 1..2) {
@@ -288,10 +308,8 @@ class PhotoCropStageView @JvmOverloads constructor(
             canvas.drawLine(cropRect.left, cropRect.top + thirdH * i, cropRect.right, cropRect.top + thirdH * i, gridPaint)
         }
 
-        // Subtle Border
         canvas.drawRect(cropRect, borderPaint)
 
-        // 4 Clean L-Shaped Corner Brackets ONLY (No 8 cluttering circles!)
         val arm = minOf(cornerArm, cropRect.width() * 0.35f, cropRect.height() * 0.35f)
         val l = cropRect.left
         val t = cropRect.top
@@ -299,16 +317,12 @@ class PhotoCropStageView @JvmOverloads constructor(
         val b = cropRect.bottom
 
         for (p in arrayOf(cornerOuterPaint, cornerInnerPaint)) {
-            // Top-Left
             canvas.drawLine(l, t, l + arm, t, p)
             canvas.drawLine(l, t, l, t + arm, p)
-            // Top-Right
             canvas.drawLine(r - arm, t, r, t, p)
             canvas.drawLine(r, t, r, t + arm, p)
-            // Bottom-Left
             canvas.drawLine(l, b - arm, l, b, p)
             canvas.drawLine(l, b, l + arm, b, p)
-            // Bottom-Right
             canvas.drawLine(r - arm, b, r, b, p)
             canvas.drawLine(r, b - arm, r, b, p)
         }
@@ -378,22 +392,51 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     private fun resizeCropRect(handle: Int, dx: Float, dy: Float) {
         val b = getPhotoDisplayBounds()
-        if (handle == 0 || handle == 2) {
-            val upper = (cropRect.right - minBoxSize).coerceAtLeast(b.left)
-            cropRect.left = safeClamp(cropRect.left + dx, b.left, upper)
+        val bmp = bitmap
+        if (!lockOriginalAspect || bmp == null) {
+            if (handle == 0 || handle == 2) {
+                val upper = (cropRect.right - minBoxSize).coerceAtLeast(b.left)
+                cropRect.left = safeClamp(cropRect.left + dx, b.left, upper)
+            }
+            if (handle == 1 || handle == 3) {
+                val lower = (cropRect.left + minBoxSize).coerceAtMost(b.right)
+                cropRect.right = safeClamp(cropRect.right + dx, lower, b.right)
+            }
+            if (handle == 0 || handle == 1) {
+                val upper = (cropRect.bottom - minBoxSize).coerceAtLeast(b.top)
+                cropRect.top = safeClamp(cropRect.top + dy, b.top, upper)
+            }
+            if (handle == 2 || handle == 3) {
+                val lower = (cropRect.top + minBoxSize).coerceAtMost(b.bottom)
+                cropRect.bottom = safeClamp(cropRect.bottom + dy, lower, b.bottom)
+            }
+            return
         }
-        if (handle == 1 || handle == 3) {
-            val lower = (cropRect.left + minBoxSize).coerceAtMost(b.right)
-            cropRect.right = safeClamp(cropRect.right + dx, lower, b.right)
+
+        // Original Aspect-Ratio Locked Resize from opposite anchor corner
+        val isQuarterTurn = (abs(angleDeg.roundToInt()) % 180) in 45..135
+        val ratio = if (isQuarterTurn) {
+            bmp.height.toFloat() / bmp.width.toFloat()
+        } else {
+            bmp.width.toFloat() / bmp.height.toFloat()
         }
-        if (handle == 0 || handle == 1) {
-            val upper = (cropRect.bottom - minBoxSize).coerceAtLeast(b.top)
-            cropRect.top = safeClamp(cropRect.top + dy, b.top, upper)
+
+        val anchorX = if (handle == 0 || handle == 2) cropRect.right else cropRect.left
+        val anchorY = if (handle == 0 || handle == 1) cropRect.bottom else cropRect.top
+        val maxAvailW = if (handle == 0 || handle == 2) (anchorX - b.left) else (b.right - anchorX)
+        val maxAvailH = if (handle == 0 || handle == 1) (anchorY - b.top) else (b.bottom - anchorY)
+
+        val maxWByRatio = minOf(maxAvailW, maxAvailH * ratio).coerceAtLeast(minBoxSize)
+        val targetX = if (handle == 0 || handle == 2) cropRect.left + dx else cropRect.right + dx
+        var newW = abs(targetX - anchorX).coerceIn(minBoxSize, maxWByRatio)
+        var newH = newW / ratio
+        if (newH < minBoxSize) {
+            newH = minBoxSize
+            newW = (newH * ratio).coerceAtMost(maxWByRatio)
         }
-        if (handle == 2 || handle == 3) {
-            val lower = (cropRect.top + minBoxSize).coerceAtMost(b.bottom)
-            cropRect.bottom = safeClamp(cropRect.bottom + dy, lower, b.bottom)
-        }
+
+        if (handle == 0 || handle == 2) cropRect.left = anchorX - newW else cropRect.right = anchorX + newW
+        if (handle == 0 || handle == 1) cropRect.top = anchorY - newH else cropRect.bottom = anchorY + newH
     }
 
     private fun notifyCropSize() {
