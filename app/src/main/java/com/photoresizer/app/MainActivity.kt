@@ -279,7 +279,12 @@ class MainActivity : AppCompatActivity() {
             tvZoomVal.text = "${pct}%"
         }
         photoStage.onCropBoxChanged = { pxW, pxH ->
-            updateLiveInfoBadge(pxW, pxH)
+            val typed = getTargetPixels()
+            if (typed.first > 0 && typed.second > 0 && !photoStage.isCropBoxVisible()) {
+                updateLiveInfoBadge(typed.first, typed.second)
+            } else {
+                updateLiveInfoBadge(pxW, pxH)
+            }
         }
 
         setupHoldZoomButton(findViewById(R.id.btnZoomIn), +1)
@@ -328,16 +333,12 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (!suppressDimWatch && photoStage.hasPhoto()) {
+                    // Automatically turn OFF manual Crop when Width or Height is entered!
+                    turnOffCropOnSizeInput()
                     val (pxW, pxH) = getTargetPixels()
                     if (pxW > 0 && pxH > 0) {
-                        photoStage.setTargetBoxRatio(pxW, pxH)
-                        updateUnitChipColors()
                         updateLiveInfoBadge(pxW, pxH)
                     } else {
-                        if (!manualCropEnabled) {
-                            photoStage.setShowCropBox(false)
-                            updateUnitChipColors()
-                        }
                         val (curW, curH) = photoStage.getCurrentCropPixelSize()
                         updateLiveInfoBadge(curW, curH)
                     }
@@ -354,7 +355,6 @@ class MainActivity : AppCompatActivity() {
                 if (!suppressDimWatch && photoStage.hasPhoto() && sizeUnit != "px") {
                     val (pxW, pxH) = getTargetPixels()
                     if (pxW > 0 && pxH > 0) {
-                        photoStage.setTargetBoxRatio(pxW, pxH)
                         updateLiveInfoBadge(pxW, pxH)
                     }
                 }
@@ -363,6 +363,26 @@ class MainActivity : AppCompatActivity() {
 
         btnSaveJpg.setOnClickListener { checkAndSave("JPG") }
         btnSavePdf.setOnClickListener { checkAndSave("PDF") }
+    }
+
+    private fun turnOffCropOnSizeInput() {
+        if (photoStage.hasPhoto() && photoStage.isCropBoxVisible()) {
+            if (photoStage.hasCustomCropDragged()) {
+                val cropped = photoStage.exportCroppedBitmap()
+                if (cropped != null) {
+                    originalUprightBitmap = cropped
+                    base90Angle = 0f
+                    fineSliderAngle = 0f
+                    seekRotate.progress = 90
+                    tvAngleVal.text = "0°"
+                    tvZoomVal.text = "100%"
+                    photoStage.setPhoto(cropped, resetTransform = true)
+                }
+            }
+            manualCropEnabled = false
+            photoStage.setShowCropBox(false)
+            updateUnitChipColors()
+        }
     }
 
     private fun applyCombinedRotation() {
@@ -525,6 +545,9 @@ class MainActivity : AppCompatActivity() {
         for (et in inputs) {
             et.setOnFocusChangeListener { v, hasFocus ->
                 if (hasFocus) {
+                    if (v == etWidth || v == etHeight) {
+                        turnOffCropOnSizeInput()
+                    }
                     scrollControls.postDelayed({
                         scrollControls.smoothScrollTo(0, v.bottom)
                     }, 180)
@@ -792,18 +815,13 @@ class MainActivity : AppCompatActivity() {
 
                 layoutPlaceholder.visibility = View.GONE
                 photoStage.visibility = View.VISIBLE
-                // Starts clean WITHOUT blue box!
                 photoStage.setPhoto(bmp, resetTransform = true)
 
+                updateUnitChipColors()
                 val typed = getTargetPixels()
                 if (typed.first > 0 && typed.second > 0) {
-                    photoStage.post {
-                        photoStage.setTargetBoxRatio(typed.first, typed.second)
-                        updateUnitChipColors()
-                        updateLiveInfoBadge(typed.first, typed.second)
-                    }
+                    updateLiveInfoBadge(typed.first, typed.second)
                 } else {
-                    updateUnitChipColors()
                     updateLiveInfoBadge(bmp.width, bmp.height)
                 }
             }
