@@ -277,14 +277,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun formatForUnit(value: Double): String {
-        return when (sizeUnit) {
-            "px" -> value.roundToInt().coerceAtLeast(1).toString()
-            "mm" -> String.format(Locale.US, "%.1f", value)
-            else -> String.format(Locale.US, "%.2f", value)
-        }
-    }
-
     @SuppressLint("ClickableViewAccessibility")
     private fun setupListeners() {
         findViewById<View>(R.id.btnGallery).setOnClickListener { openGallery() }
@@ -337,7 +329,6 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val next = !photoStage.isCropBoxVisible()
-            // Allow free 4-corner drag when Crop is ON; keep Original lock when OFF
             photoStage.setLockOriginalAspect(!next)
             photoStage.setShowCropBox(next)
             updateUnitChipColors()
@@ -348,23 +339,12 @@ class MainActivity : AppCompatActivity() {
         chipMm.setOnClickListener { switchSizeUnit("mm") }
         chipInch.setOnClickListener { switchSizeUnit("inch") }
 
-        etWidth.addTextChangedListener(object : TextWatcher {
+        val dimWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (suppressDimWatch || !photoStage.hasPhoto()) return
                 turnOffCropOnSizeInput()
-                if (etWidth.hasFocus() && originalWidthPx > 0 && originalHeightPx > 0) {
-                    val wVal = s?.toString()?.trim()?.toDoubleOrNull()
-                    suppressDimWatch = true
-                    if (wVal != null && wVal > 0.0) {
-                        val hVal = wVal / getActivePhotoAspectRatio()
-                        etHeight.setText(formatForUnit(hVal))
-                    } else {
-                        etHeight.setText("")
-                    }
-                    suppressDimWatch = false
-                }
                 val (pxW, pxH) = getTargetPixels()
                 if (pxW > 0 && pxH > 0) {
                     updateLiveInfoBadge(pxW, pxH)
@@ -373,34 +353,9 @@ class MainActivity : AppCompatActivity() {
                     updateLiveInfoBadge(curW, curH)
                 }
             }
-        })
-
-        etHeight.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                if (suppressDimWatch || !photoStage.hasPhoto()) return
-                turnOffCropOnSizeInput()
-                if (etHeight.hasFocus() && originalWidthPx > 0 && originalHeightPx > 0) {
-                    val hVal = s?.toString()?.trim()?.toDoubleOrNull()
-                    suppressDimWatch = true
-                    if (hVal != null && hVal > 0.0) {
-                        val wVal = hVal * getActivePhotoAspectRatio()
-                        etWidth.setText(formatForUnit(wVal))
-                    } else {
-                        etWidth.setText("")
-                    }
-                    suppressDimWatch = false
-                }
-                val (pxW, pxH) = getTargetPixels()
-                if (pxW > 0 && pxH > 0) {
-                    updateLiveInfoBadge(pxW, pxH)
-                } else {
-                    val (curW, curH) = photoStage.getCurrentCropPixelSize()
-                    updateLiveInfoBadge(curW, curH)
-                }
-            }
-        })
+        }
+        etWidth.addTextChangedListener(dimWatcher)
+        etHeight.addTextChangedListener(dimWatcher)
 
         etDpi.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -520,43 +475,45 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun switchSizeUnit(newUnit: String) {
-        val typedPx = getTargetPixels()
-        val hasTyped = (typedPx.first > 0 && typedPx.second > 0)
+        val rawW = etWidth.text.toString().trim().toDoubleOrNull() ?: 0.0
+        val rawH = etHeight.text.toString().trim().toDoubleOrNull() ?: 0.0
+        val oldUnit = sizeUnit
 
         sizeUnit = newUnit
         updateUnitChipColors()
         applyDualLanguage()
 
-        if (hasTyped) {
-            val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
-            suppressDimWatch = true
-            val pxW = typedPx.first.toDouble()
-            val pxH = typedPx.second.toDouble()
-            when (newUnit) {
-                "px" -> {
-                    etWidth.setText(pxW.toInt().toString())
-                    etHeight.setText(pxH.toInt().toString())
-                }
-                "cm" -> {
-                    etWidth.setText(String.format(Locale.US, "%.2f", (pxW / dpi) * 2.54))
-                    etHeight.setText(String.format(Locale.US, "%.2f", (pxH / dpi) * 2.54))
-                }
-                "mm" -> {
-                    etWidth.setText(String.format(Locale.US, "%.1f", (pxW / dpi) * 25.4))
-                    etHeight.setText(String.format(Locale.US, "%.1f", (pxH / dpi) * 25.4))
-                }
-                "inch" -> {
-                    etWidth.setText(String.format(Locale.US, "%.2f", pxW / dpi))
-                    etHeight.setText(String.format(Locale.US, "%.2f", pxH / dpi))
-                }
-            }
-            suppressDimWatch = false
+        val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
+        suppressDimWatch = true
+        if (rawW > 0.0) {
+            val pxW = toPixels(rawW, oldUnit, dpi)
+            etWidth.setText(fromPixels(pxW, newUnit, dpi))
         }
+        if (rawH > 0.0) {
+            val pxH = toPixels(rawH, oldUnit, dpi)
+            etHeight.setText(fromPixels(pxH, newUnit, dpi))
+        }
+        suppressDimWatch = false
 
         if (photoStage.hasPhoto()) {
-            val (w, h) = if (hasTyped) typedPx else photoStage.getCurrentCropPixelSize()
+            val typed = getTargetPixels()
+            val (w, h) = if (typed.first > 0 && typed.second > 0) typed else photoStage.getCurrentCropPixelSize()
             updateLiveInfoBadge(w, h)
         }
+    }
+
+    private fun toPixels(value: Double, unit: String, dpi: Double): Double = when (unit) {
+        "cm" -> (value / 2.54) * dpi
+        "mm" -> (value / 25.4) * dpi
+        "inch" -> value * dpi
+        else -> value
+    }
+
+    private fun fromPixels(px: Double, unit: String, dpi: Double): String = when (unit) {
+        "cm" -> String.format(Locale.US, "%.2f", (px / dpi) * 2.54)
+        "mm" -> String.format(Locale.US, "%.1f", (px / dpi) * 25.4)
+        "inch" -> String.format(Locale.US, "%.2f", px / dpi)
+        else -> px.roundToInt().coerceAtLeast(1).toString()
     }
 
     private fun updateUnitChipColors() {
@@ -579,21 +536,19 @@ class MainActivity : AppCompatActivity() {
     private fun getTargetPixels(): Pair<Int, Int> {
         val wVal = etWidth.text.toString().trim().toDoubleOrNull() ?: 0.0
         val hVal = etHeight.text.toString().trim().toDoubleOrNull() ?: 0.0
-        if (wVal <= 0.0 || hVal <= 0.0) return Pair(0, 0)
+        if (wVal <= 0.0 && hVal <= 0.0) return Pair(0, 0)
+
         val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
-        val pxW = when (sizeUnit) {
-            "cm" -> ((wVal / 2.54) * dpi).toInt()
-            "mm" -> ((wVal / 25.4) * dpi).toInt()
-            "inch" -> (wVal * dpi).toInt()
-            else -> wVal.toInt()
+        val ratio = getActivePhotoAspectRatio()
+
+        val pxW = if (wVal > 0.0) toPixels(wVal, sizeUnit, dpi).roundToInt().coerceAtLeast(1) else 0
+        val pxH = if (hVal > 0.0) toPixels(hVal, sizeUnit, dpi).roundToInt().coerceAtLeast(1) else 0
+
+        return when {
+            pxW > 0 && pxH > 0 -> Pair(pxW, pxH)
+            pxW > 0 -> Pair(pxW, (pxW / ratio).roundToInt().coerceAtLeast(1))
+            else -> Pair((pxH * ratio).roundToInt().coerceAtLeast(1), pxH)
         }
-        val pxH = when (sizeUnit) {
-            "cm" -> ((hVal / 2.54) * dpi).toInt()
-            "mm" -> ((hVal / 25.4) * dpi).toInt()
-            "inch" -> (hVal * dpi).toInt()
-            else -> hVal.toInt()
-        }
-        return Pair(pxW, pxH)
     }
 
     private fun setupKeyboardScrollHelper() {
