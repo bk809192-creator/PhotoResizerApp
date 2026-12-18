@@ -90,6 +90,12 @@ class PhotoCropStageView @JvmOverloads constructor(
             val next = pinchZoomFloat.roundToInt().coerceIn(1, 500)
             if (next != zoomPct) {
                 zoomPct = next
+                if (zoomPct <= 100) {
+                    panX = 0f
+                    panY = 0f
+                } else {
+                    clampPan()
+                }
                 invalidate()
                 onZoomChanged?.invoke(zoomPct)
                 notifyCropSize()
@@ -120,15 +126,7 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     fun setLockOriginalAspect(lock: Boolean) {
         lockOriginalAspect = lock
-        if (lock && showCropBox && bitmap != null && hasInitialized) {
-            val bounds = getPhotoDisplayBounds()
-            cropRect.set(bounds)
-            invalidate()
-            notifyCropSize()
-        }
     }
-
-    fun isOriginalAspectLocked(): Boolean = lockOriginalAspect
 
     fun setShowCropBox(show: Boolean) {
         if (showCropBox != show) {
@@ -148,6 +146,12 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     fun setZoomPercent(pct: Int) {
         zoomPct = pct.coerceIn(1, 500)
+        if (zoomPct <= 100) {
+            panX = 0f
+            panY = 0f
+        } else {
+            clampPan()
+        }
         if (showCropBox) clampCropRectToPhoto()
         invalidate()
         notifyCropSize()
@@ -206,7 +210,6 @@ class PhotoCropStageView @JvmOverloads constructor(
         val sy = outH.toFloat() / activeRect.height().coerceAtLeast(1f)
 
         if (lockOriginalAspect && exactOutW > 0 && exactOutH > 0) {
-            // Never stretch or squish in Original mode: use uniform scale centered!
             val uniform = minOf(sx, sy)
             val drawnW = activeRect.width() * uniform
             val drawnH = activeRect.height() * uniform
@@ -227,9 +230,20 @@ class PhotoCropStageView @JvmOverloads constructor(
         val availW = (width - pad * 2f).coerceAtLeast(40f)
         val availH = (height - pad * 2f).coerceAtLeast(40f)
         baseScale = minOf(availW / bmp.width, availH / bmp.height)
+        panX = 0f
+        panY = 0f
         updatePhotoMatrix()
         cropRect.set(getPhotoDisplayBounds())
         hasInitialized = true
+    }
+
+    private fun clampPan() {
+        val bmp = bitmap ?: return
+        val extraScale = ((zoomPct / 100f) - 1f).coerceAtLeast(0f)
+        val maxPanX = (bmp.width * baseScale * extraScale) / 2f + 24f * dp
+        val maxPanY = (bmp.height * baseScale * extraScale) / 2f + 24f * dp
+        panX = safeClamp(panX, -maxPanX, maxPanX)
+        panY = safeClamp(panY, -maxPanY, maxPanY)
     }
 
     private fun getPhotoDisplayBounds(): RectF {
@@ -344,7 +358,8 @@ class PhotoCropStageView @JvmOverloads constructor(
                 lastTouchX = event.x
                 lastTouchY = event.y
                 activeHandle = if (showCropBox) findHitCorner(event.x, event.y) else -1
-                isPanning = (activeHandle == -1)
+                // Lock photo position at <=100% zoom so it NEVER slides out of place on upload!
+                isPanning = (activeHandle == -1 && zoomPct > 100)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - lastTouchX
@@ -356,9 +371,10 @@ class PhotoCropStageView @JvmOverloads constructor(
                     resizeCropRect(activeHandle, dx, dy)
                     invalidate()
                     notifyCropSize()
-                } else if (isPanning) {
+                } else if (isPanning && zoomPct > 100) {
                     panX += dx
                     panY += dy
+                    clampPan()
                     if (showCropBox) clampCropRectToPhoto()
                     invalidate()
                 }
@@ -413,7 +429,6 @@ class PhotoCropStageView @JvmOverloads constructor(
             return
         }
 
-        // Original Aspect-Ratio Locked Resize from opposite anchor corner
         val isQuarterTurn = (abs(angleDeg.roundToInt()) % 180) in 45..135
         val ratio = if (isQuarterTurn) {
             bmp.height.toFloat() / bmp.width.toFloat()
