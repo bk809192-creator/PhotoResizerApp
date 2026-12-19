@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var photoStage: PhotoCropStageView
     private lateinit var tvLivePhotoInfo: TextView
     private lateinit var layoutPlaceholder: LinearLayout
+    private lateinit var layoutCropResizePanel: LinearLayout
     private lateinit var scrollControls: ScrollView
     private lateinit var progressOverlay: FrameLayout
 
@@ -126,6 +127,7 @@ class MainActivity : AppCompatActivity() {
 
     private var base90Angle = 0f
     private var fineSliderAngle = 0f
+    private var isCropResizeOpen = false
     private var sizeUnit = "px"
     private var suppressDimWatch = false
 
@@ -207,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         photoStage = findViewById(R.id.photoStage)
         tvLivePhotoInfo = findViewById(R.id.tvLivePhotoInfo)
         layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
+        layoutCropResizePanel = findViewById(R.id.layoutCropResizePanel)
         scrollControls = findViewById(R.id.scrollControls)
         progressOverlay = findViewById(R.id.progressOverlay)
 
@@ -328,9 +331,29 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val next = !photoStage.isCropBoxVisible()
-            photoStage.setLockOriginalAspect(!next)
-            photoStage.setShowCropBox(next)
+            isCropResizeOpen = !isCropResizeOpen
+            layoutCropResizePanel.visibility = if (isCropResizeOpen) View.VISIBLE else View.GONE
+            if (isCropResizeOpen) {
+                photoStage.setLockOriginalAspect(false)
+                photoStage.setShowCropBox(true)
+            } else {
+                if (photoStage.isCropBoxVisible() && photoStage.hasCustomCropDragged()) {
+                    val cropped = photoStage.exportCroppedBitmap()
+                    if (cropped != null) {
+                        originalUprightBitmap = cropped
+                        originalWidthPx = cropped.width
+                        originalHeightPx = cropped.height
+                        base90Angle = 0f
+                        fineSliderAngle = 0f
+                        seekRotate.progress = 90
+                        tvAngleVal.text = "0°"
+                        tvZoomVal.text = "100%"
+                        photoStage.setPhoto(cropped, resetTransform = true)
+                    }
+                }
+                photoStage.setShowCropBox(false)
+                photoStage.setLockOriginalAspect(true)
+            }
             updateUnitChipColors()
         }
 
@@ -344,7 +367,7 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (suppressDimWatch || !photoStage.hasPhoto()) return
-                turnOffCropOnSizeInput()
+                turnOffCropBoxKeepingPanelOpen()
                 val (pxW, pxH) = getTargetPixels()
                 if (pxW > 0 && pxH > 0) {
                     updateLiveInfoBadge(pxW, pxH)
@@ -374,7 +397,7 @@ class MainActivity : AppCompatActivity() {
         btnSavePdf.setOnClickListener { checkAndSave("PDF") }
     }
 
-    private fun turnOffCropOnSizeInput() {
+    private fun turnOffCropBoxKeepingPanelOpen() {
         if (photoStage.hasPhoto() && photoStage.isCropBoxVisible()) {
             if (photoStage.hasCustomCropDragged()) {
                 val cropped = photoStage.exportCroppedBitmap()
@@ -392,7 +415,6 @@ class MainActivity : AppCompatActivity() {
             }
             photoStage.setShowCropBox(false)
             photoStage.setLockOriginalAspect(true)
-            updateUnitChipColors()
         }
     }
 
@@ -517,11 +539,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateUnitChipColors() {
-        val cropActive = photoStage.hasPhoto() && photoStage.isCropBoxVisible()
         chipCropToggle.chipBackgroundColor = ColorStateList.valueOf(
-            Color.parseColor(if (cropActive) "#0D9488" else "#F1F5F9")
+            Color.parseColor(if (isCropResizeOpen) "#0D9488" else "#F1F5F9")
         )
-        chipCropToggle.setTextColor(if (cropActive) Color.WHITE else Color.parseColor("#0F172A"))
+        chipCropToggle.setTextColor(if (isCropResizeOpen) Color.WHITE else Color.parseColor("#0F172A"))
 
         val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
         val inactiveBg = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
@@ -557,7 +578,7 @@ class MainActivity : AppCompatActivity() {
             et.setOnFocusChangeListener { v, hasFocus ->
                 if (hasFocus) {
                     if (v == etWidth || v == etHeight) {
-                        turnOffCropOnSizeInput()
+                        turnOffCropBoxKeepingPanelOpen()
                     }
                     scrollControls.postDelayed({
                         scrollControls.smoothScrollTo(0, v.bottom)
@@ -595,6 +616,26 @@ class MainActivity : AppCompatActivity() {
         return if (lang1Code == lang2Code || s1 == s2) s1 else "$s1 / $s2"
     }
 
+    private fun cropResizeLabel(code: String): String = when (code) {
+        "hi" -> "क्रॉप और रिसाइज़"
+        "mr" -> "क्रॉप आणि रिसाईझ"
+        "bn" -> "ক্রপ ও রিসাইজ"
+        "gu" -> "ક્રોપ અને રિસાઈઝ"
+        "pa" -> "ਕ੍ਰੌਪ ਅਤੇ ਰੀਸਾਈਜ਼"
+        "ta" -> "கிராப் & ரீசைஸ்"
+        "te" -> "క్రాప్ & రీసైజ్"
+        "kn" -> "ಕ್ರಾಪ್ ಮತ್ತು ರೀಸೈಜ್"
+        "ml" -> "ക്രോപ്പ് & റീസൈസ്"
+        "or" -> "କ୍ରପ୍ ଓ ରିସାଇଜ୍"
+        "ur" -> "کراپ اور ری سائز"
+        "ne" -> "क्रप र रिसाइज"
+        "es" -> "Recortar y Redimensionar"
+        "fr" -> "Rogner et Redimensionner"
+        "de" -> "Zuschneiden & Größe"
+        "ar" -> "قص وتغيير الحجم"
+        else -> "Crop & Resize"
+    }
+
     private fun applyDualLanguage() {
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
@@ -610,6 +651,7 @@ class MainActivity : AppCompatActivity() {
         btnPickGalleryEmpty.text = dualLine(s1.gallery, s2.gallery)
         btnCaptureCameraEmpty.text = dualLine(s1.camera, s2.camera)
 
+        chipCropToggle.text = "✂️ " + dualSlash(cropResizeLabel(lang1Code), cropResizeLabel(lang2Code))
         etWidth.hint = dualSlash(s1.width, s2.width) + " ($sizeUnit)"
         etHeight.hint = dualSlash(s1.height, s2.height) + " ($sizeUnit)"
 
@@ -819,6 +861,8 @@ class MainActivity : AppCompatActivity() {
 
                 base90Angle = 0f
                 fineSliderAngle = 0f
+                isCropResizeOpen = false
+                layoutCropResizePanel.visibility = View.GONE
                 seekRotate.progress = 90
                 tvAngleVal.text = "0°"
                 tvZoomVal.text = "100%"
