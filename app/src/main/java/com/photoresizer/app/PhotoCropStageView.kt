@@ -152,14 +152,14 @@ class PhotoCropStageView @JvmOverloads constructor(
         } else {
             clampPan()
         }
-        if (showCropBox) clampCropRectToPhoto()
+        // Do NOT shrink or alter cropRect when zooming!
         invalidate()
         notifyCropSize()
     }
 
     fun setRotationAngle(deg: Float) {
         angleDeg = deg
-        if (showCropBox) clampCropRectToPhoto()
+        // Do NOT alter cropRect when rotating!
         invalidate()
     }
 
@@ -268,14 +268,6 @@ class PhotoCropStageView @JvmOverloads constructor(
         return mapped
     }
 
-    private fun clampCropRectToPhoto() {
-        val b = getPhotoDisplayBounds()
-        cropRect.left = safeClamp(cropRect.left, b.left, (b.right - minBoxSize).coerceAtLeast(b.left))
-        cropRect.right = safeClamp(cropRect.right, (cropRect.left + minBoxSize).coerceAtMost(b.right), b.right)
-        cropRect.top = safeClamp(cropRect.top, b.top, (b.bottom - minBoxSize).coerceAtLeast(b.top))
-        cropRect.bottom = safeClamp(cropRect.bottom, (cropRect.top + minBoxSize).coerceAtMost(b.bottom), b.bottom)
-    }
-
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val bmp = bitmap ?: return
@@ -285,7 +277,13 @@ class PhotoCropStageView @JvmOverloads constructor(
             notifyCropSize()
         } else if (oldh > 0 && h != oldh) {
             cropRect.offset(0f, (h - oldh) / 2f)
-            clampCropRectToPhoto()
+            val maxW = (w - pad * 2f).coerceAtLeast(minBoxSize)
+            val maxH = (h - pad * 2f).coerceAtLeast(minBoxSize)
+            val cw = cropRect.width().coerceIn(minBoxSize, maxW)
+            val ch = cropRect.height().coerceIn(minBoxSize, maxH)
+            val cx = safeClamp(cropRect.centerX(), pad + cw / 2f, w - pad - cw / 2f)
+            val cy = safeClamp(cropRect.centerY(), pad + ch / 2f, h - pad - ch / 2f)
+            cropRect.set(cx - cw / 2f, cy - ch / 2f, cx + cw / 2f, cy + ch / 2f)
         }
     }
 
@@ -358,7 +356,6 @@ class PhotoCropStageView @JvmOverloads constructor(
                 lastTouchX = event.x
                 lastTouchY = event.y
                 activeHandle = if (showCropBox) findHitCorner(event.x, event.y) else -1
-                // Lock photo position at <=100% zoom so it NEVER slides out of place on upload!
                 isPanning = (activeHandle == -1 && zoomPct > 100)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -375,7 +372,6 @@ class PhotoCropStageView @JvmOverloads constructor(
                     panX += dx
                     panY += dy
                     clampPan()
-                    if (showCropBox) clampCropRectToPhoto()
                     invalidate()
                 }
             }
