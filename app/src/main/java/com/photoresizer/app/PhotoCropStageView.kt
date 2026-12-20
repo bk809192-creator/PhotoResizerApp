@@ -71,6 +71,7 @@ class PhotoCropStageView @JvmOverloads constructor(
     private val minBoxSize = 44f * dp
 
     private var activeHandle = -1
+    private var isMovingBox = false
     private var isPanning = false
     private var lastTouchX = 0f
     private var lastTouchY = 0f
@@ -79,6 +80,7 @@ class PhotoCropStageView @JvmOverloads constructor(
         override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
             pinchZoomFloat = zoomPct.toFloat()
             activeHandle = -1
+            isMovingBox = false
             isPanning = false
             return bitmap != null
         }
@@ -152,14 +154,12 @@ class PhotoCropStageView @JvmOverloads constructor(
         } else {
             clampPan()
         }
-        // Do NOT shrink or alter cropRect when zooming!
         invalidate()
         notifyCropSize()
     }
 
     fun setRotationAngle(deg: Float) {
         angleDeg = deg
-        // Do NOT alter cropRect when rotating!
         invalidate()
     }
 
@@ -347,6 +347,7 @@ class PhotoCropStageView @JvmOverloads constructor(
 
         if (event.pointerCount >= 2 || scaleDetector.isInProgress) {
             activeHandle = -1
+            isMovingBox = false
             isPanning = false
             return true
         }
@@ -356,7 +357,8 @@ class PhotoCropStageView @JvmOverloads constructor(
                 lastTouchX = event.x
                 lastTouchY = event.y
                 activeHandle = if (showCropBox) findHitCorner(event.x, event.y) else -1
-                isPanning = (activeHandle == -1 && zoomPct > 100)
+                isMovingBox = (showCropBox && activeHandle == -1 && cropRect.contains(event.x, event.y))
+                isPanning = (activeHandle == -1 && !isMovingBox && zoomPct > 100)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - lastTouchX
@@ -368,6 +370,9 @@ class PhotoCropStageView @JvmOverloads constructor(
                     resizeCropRect(activeHandle, dx, dy)
                     invalidate()
                     notifyCropSize()
+                } else if (isMovingBox && showCropBox) {
+                    moveCropRect(dx, dy)
+                    invalidate()
                 } else if (isPanning && zoomPct > 100) {
                     panX += dx
                     panY += dy
@@ -377,10 +382,25 @@ class PhotoCropStageView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 activeHandle = -1
+                isMovingBox = false
                 isPanning = false
             }
         }
         return true
+    }
+
+    private fun moveCropRect(dx: Float, dy: Float) {
+        val photoBounds = getPhotoDisplayBounds()
+        val stageBounds = RectF(pad, pad, (width - pad).coerceAtLeast(pad + minBoxSize), (height - pad).coerceAtLeast(pad + minBoxSize))
+        val w = cropRect.width()
+        val h = cropRect.height()
+        val bounds = if (w <= photoBounds.width() + 2f && h <= photoBounds.height() + 2f) photoBounds else stageBounds
+
+        val maxLeft = (bounds.right - w).coerceAtLeast(bounds.left)
+        val maxTop = (bounds.bottom - h).coerceAtLeast(bounds.top)
+        val newLeft = safeClamp(cropRect.left + dx, bounds.left, maxLeft)
+        val newTop = safeClamp(cropRect.top + dy, bounds.top, maxTop)
+        cropRect.set(newLeft, newTop, (newLeft + w).coerceAtMost(bounds.right), (newTop + h).coerceAtMost(bounds.bottom))
     }
 
     private fun findHitCorner(x: Float, y: Float): Int {
