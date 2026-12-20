@@ -127,7 +127,7 @@ class MainActivity : AppCompatActivity() {
 
     private var base90Angle = 0f
     private var fineSliderAngle = 0f
-    private var isCropResizeOpen = false
+    private var isResizePanelOpen = false
     private var sizeUnit = "px"
     private var suppressDimWatch = false
 
@@ -293,14 +293,6 @@ class MainActivity : AppCompatActivity() {
         photoStage.onZoomChanged = { pct ->
             tvZoomVal.text = "${pct}%"
         }
-        photoStage.onCropBoxChanged = { pxW, pxH ->
-            val typed = getTargetPixels()
-            if (typed.first > 0 && typed.second > 0 && !photoStage.isCropBoxVisible()) {
-                updateLiveInfoBadge(typed.first, typed.second)
-            } else {
-                updateLiveInfoBadge(pxW, pxH)
-            }
-        }
 
         setupHoldZoomButton(findViewById(R.id.btnZoomIn), +1)
         setupHoldZoomButton(findViewById(R.id.btnZoomOut), -1)
@@ -326,34 +318,14 @@ class MainActivity : AppCompatActivity() {
             applyCombinedRotation()
         }
 
+        // Toggle Resize options (px | cm | mm | inch & Width x Height) with NO crop box
         chipCropToggle.setOnClickListener {
             if (!photoStage.hasPhoto()) {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            isCropResizeOpen = !isCropResizeOpen
-            layoutCropResizePanel.visibility = if (isCropResizeOpen) View.VISIBLE else View.GONE
-            if (isCropResizeOpen) {
-                photoStage.setLockOriginalAspect(false)
-                photoStage.setShowCropBox(true)
-            } else {
-                if (photoStage.isCropBoxVisible() && photoStage.hasCustomCropDragged()) {
-                    val cropped = photoStage.exportCroppedBitmap()
-                    if (cropped != null) {
-                        originalUprightBitmap = cropped
-                        originalWidthPx = cropped.width
-                        originalHeightPx = cropped.height
-                        base90Angle = 0f
-                        fineSliderAngle = 0f
-                        seekRotate.progress = 90
-                        tvAngleVal.text = "0°"
-                        tvZoomVal.text = "100%"
-                        photoStage.setPhoto(cropped, resetTransform = true)
-                    }
-                }
-                photoStage.setShowCropBox(false)
-                photoStage.setLockOriginalAspect(true)
-            }
+            isResizePanelOpen = !isResizePanelOpen
+            layoutCropResizePanel.visibility = if (isResizePanelOpen) View.VISIBLE else View.GONE
             updateUnitChipColors()
         }
 
@@ -367,7 +339,6 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (suppressDimWatch || !photoStage.hasPhoto()) return
-                turnOffCropBoxKeepingPanelOpen()
                 val (pxW, pxH) = getTargetPixels()
                 if (pxW > 0 && pxH > 0) {
                     updateLiveInfoBadge(pxW, pxH)
@@ -395,27 +366,6 @@ class MainActivity : AppCompatActivity() {
 
         btnSaveJpg.setOnClickListener { checkAndSave("JPG") }
         btnSavePdf.setOnClickListener { checkAndSave("PDF") }
-    }
-
-    private fun turnOffCropBoxKeepingPanelOpen() {
-        if (photoStage.hasPhoto() && photoStage.isCropBoxVisible()) {
-            if (photoStage.hasCustomCropDragged()) {
-                val cropped = photoStage.exportCroppedBitmap()
-                if (cropped != null) {
-                    originalUprightBitmap = cropped
-                    originalWidthPx = cropped.width
-                    originalHeightPx = cropped.height
-                    base90Angle = 0f
-                    fineSliderAngle = 0f
-                    seekRotate.progress = 90
-                    tvAngleVal.text = "0°"
-                    tvZoomVal.text = "100%"
-                    photoStage.setPhoto(cropped, resetTransform = true)
-                }
-            }
-            photoStage.setShowCropBox(false)
-            photoStage.setLockOriginalAspect(true)
-        }
     }
 
     private fun applyCombinedRotation() {
@@ -540,9 +490,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateUnitChipColors() {
         chipCropToggle.chipBackgroundColor = ColorStateList.valueOf(
-            Color.parseColor(if (isCropResizeOpen) "#0D9488" else "#F1F5F9")
+            Color.parseColor(if (isResizePanelOpen) "#0D9488" else "#F1F5F9")
         )
-        chipCropToggle.setTextColor(if (isCropResizeOpen) Color.WHITE else Color.parseColor("#0F172A"))
+        chipCropToggle.setTextColor(if (isResizePanelOpen) Color.WHITE else Color.parseColor("#0F172A"))
 
         val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
         val inactiveBg = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
@@ -577,9 +527,6 @@ class MainActivity : AppCompatActivity() {
         for (et in inputs) {
             et.setOnFocusChangeListener { v, hasFocus ->
                 if (hasFocus) {
-                    if (v == etWidth || v == etHeight) {
-                        turnOffCropBoxKeepingPanelOpen()
-                    }
                     scrollControls.postDelayed({
                         scrollControls.smoothScrollTo(0, v.bottom)
                     }, 180)
@@ -616,24 +563,24 @@ class MainActivity : AppCompatActivity() {
         return if (lang1Code == lang2Code || s1 == s2) s1 else "$s1 / $s2"
     }
 
-    private fun cropResizeLabel(code: String): String = when (code) {
-        "hi" -> "क्रॉप और रिसाइज़"
-        "mr" -> "क्रॉप आणि रिसाईझ"
-        "bn" -> "ক্রপ ও রিসাইজ"
-        "gu" -> "ક્રોપ અને રિસાઈઝ"
-        "pa" -> "ਕ੍ਰੌਪ ਅਤੇ ਰੀਸਾਈਜ਼"
-        "ta" -> "கிராப் & ரீசைஸ்"
-        "te" -> "క్రాప్ & రీసైజ్"
-        "kn" -> "ಕ್ರಾಪ್ ಮತ್ತು ರೀಸೈಜ್"
-        "ml" -> "ക്രോപ്പ് & റീസൈസ്"
-        "or" -> "କ୍ରପ୍ ଓ ରିସାଇଜ୍"
-        "ur" -> "کراپ اور ری سائز"
-        "ne" -> "क्रप र रिसाइज"
-        "es" -> "Recortar y Redimensionar"
-        "fr" -> "Rogner et Redimensionner"
-        "de" -> "Zuschneiden & Größe"
-        "ar" -> "قص وتغيير الحجم"
-        else -> "Crop & Resize"
+    private fun resizeLabel(code: String): String = when (code) {
+        "hi" -> "रिसाइज़"
+        "mr" -> "रीसाईझ"
+        "bn" -> "রিসাইজ"
+        "gu" -> "રિસાઈઝ"
+        "pa" -> "ਰੀਸਾਈਜ਼"
+        "ta" -> "ரீசைஸ்"
+        "te" -> "రీసైజ్"
+        "kn" -> "ರೀಸೈಜ್"
+        "ml" -> "റീസൈസ്"
+        "or" -> "ରିସାଇଜ୍"
+        "ur" -> "ری سائز"
+        "ne" -> "रिसाइज"
+        "es" -> "Redimensionar"
+        "fr" -> "Redimensionner"
+        "de" -> "Größe ändern"
+        "ar" -> "تغيير الحجم"
+        else -> "Resize"
     }
 
     private fun applyDualLanguage() {
@@ -651,7 +598,7 @@ class MainActivity : AppCompatActivity() {
         btnPickGalleryEmpty.text = dualLine(s1.gallery, s2.gallery)
         btnCaptureCameraEmpty.text = dualLine(s1.camera, s2.camera)
 
-        chipCropToggle.text = "✂️ " + dualSlash(cropResizeLabel(lang1Code), cropResizeLabel(lang2Code))
+        chipCropToggle.text = "📐 " + dualSlash(resizeLabel(lang1Code), resizeLabel(lang2Code))
         etWidth.hint = dualSlash(s1.width, s2.width) + " ($sizeUnit)"
         etHeight.hint = dualSlash(s1.height, s2.height) + " ($sizeUnit)"
 
@@ -861,7 +808,7 @@ class MainActivity : AppCompatActivity() {
 
                 base90Angle = 0f
                 fineSliderAngle = 0f
-                isCropResizeOpen = false
+                isResizePanelOpen = false
                 layoutCropResizePanel.visibility = View.GONE
                 seekRotate.progress = 90
                 tvAngleVal.text = "0°"
@@ -1181,7 +1128,7 @@ class MainActivity : AppCompatActivity() {
     private fun startResizeAndSave(format: String) {
         val (reqW, reqH) = getTargetPixels()
         val hasExactSize = (reqW > 0 && reqH > 0)
-        photoStage.setLockOriginalAspect(!photoStage.isCropBoxVisible())
+        photoStage.setLockOriginalAspect(true)
         val sizedBitmap = photoStage.exportCroppedBitmap(
             exactOutW = if (hasExactSize) reqW else 0,
             exactOutH = if (hasExactSize) reqH else 0
