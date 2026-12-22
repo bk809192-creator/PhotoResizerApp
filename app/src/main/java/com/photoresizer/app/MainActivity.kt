@@ -200,7 +200,6 @@ class MainActivity : AppCompatActivity() {
         setupBannerAd()
         setupListeners()
         setupKeyboardScrollHelper()
-        photoStage.setLockOriginalAspect(true)
         updateUnitChipColors()
         applyDualLanguage()
     }
@@ -295,7 +294,8 @@ class MainActivity : AppCompatActivity() {
         }
         photoStage.onCropBoxChanged = { pxW, pxH ->
             val typed = getTargetPixels()
-            if (typed.first > 0 && typed.second > 0 && !isResizePanelOpen) {
+            if (typed.first > 0 && typed.second > 0) {
+                // Keep resolution locked to typed Width x Height even when dragging box!
                 updateLiveInfoBadge(typed.first, typed.second)
             } else {
                 updateLiveInfoBadge(pxW, pxH)
@@ -329,7 +329,6 @@ class MainActivity : AppCompatActivity() {
             applyCombinedRotation()
         }
 
-        // Toggle Blue Resize Box on photo + px/cm/mm/inch + Width x Height panel
         chipCropToggle.setOnClickListener {
             if (!photoStage.hasPhoto()) {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
@@ -353,11 +352,10 @@ class MainActivity : AppCompatActivity() {
                 if (suppressDimWatch || !photoStage.hasPhoto()) return
                 val (pxW, pxH) = getTargetPixels()
                 if (pxW > 0 && pxH > 0) {
-                    if (isResizePanelOpen) {
-                        photoStage.setTargetBoxRatio(pxW, pxH)
-                    }
+                    photoStage.setTargetBoxRatio(pxW, pxH)
                     updateLiveInfoBadge(pxW, pxH)
                 } else {
+                    photoStage.clearTargetBoxRatio()
                     val (curW, curH) = photoStage.getCurrentCropPixelSize()
                     updateLiveInfoBadge(curW, curH)
                 }
@@ -373,9 +371,7 @@ class MainActivity : AppCompatActivity() {
                 if (!suppressDimWatch && photoStage.hasPhoto() && sizeUnit != "px") {
                     val (pxW, pxH) = getTargetPixels()
                     if (pxW > 0 && pxH > 0) {
-                        if (isResizePanelOpen) {
-                            photoStage.setTargetBoxRatio(pxW, pxH)
-                        }
+                        photoStage.setTargetBoxRatio(pxW, pxH)
                         updateLiveInfoBadge(pxW, pxH)
                     }
                 }
@@ -866,12 +862,12 @@ class MainActivity : AppCompatActivity() {
 
                 layoutPlaceholder.visibility = View.GONE
                 photoStage.visibility = View.VISIBLE
-                photoStage.setLockOriginalAspect(true)
                 photoStage.setPhoto(bmp, resetTransform = true)
 
                 updateUnitChipColors()
                 val typed = getTargetPixels()
                 if (typed.first > 0 && typed.second > 0) {
+                    photoStage.setTargetBoxRatio(typed.first, typed.second)
                     updateLiveInfoBadge(typed.first, typed.second)
                 } else {
                     updateLiveInfoBadge(bmp.width, bmp.height)
@@ -1178,7 +1174,6 @@ class MainActivity : AppCompatActivity() {
     private fun startResizeAndSave(format: String) {
         val (reqW, reqH) = getTargetPixels()
         val hasExactSize = (reqW > 0 && reqH > 0)
-        photoStage.setLockOriginalAspect(true)
         val sizedBitmap = photoStage.exportCroppedBitmap(
             exactOutW = if (hasExactSize) reqW else 0,
             exactOutH = if (hasExactSize) reqH else 0
