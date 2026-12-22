@@ -293,16 +293,27 @@ class MainActivity : AppCompatActivity() {
         photoStage.onZoomChanged = { pct ->
             tvZoomVal.text = "${pct}%"
         }
+        photoStage.onCropBoxChanged = { pxW, pxH ->
+            val typed = getTargetPixels()
+            if (typed.first > 0 && typed.second > 0 && !isResizePanelOpen) {
+                updateLiveInfoBadge(typed.first, typed.second)
+            } else {
+                updateLiveInfoBadge(pxW, pxH)
+            }
+        }
 
         setupHoldZoomButton(findViewById(R.id.btnZoomIn), +1)
         setupHoldZoomButton(findViewById(R.id.btnZoomOut), -1)
 
         tvZoomVal.setOnClickListener { showCustomZoomDialog() }
+        tvAngleVal.setOnClickListener { showCustomAngleDialog() }
 
         seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                fineSliderAngle = (progress - 90) * 0.5f
-                applyCombinedRotation()
+                if (fromUser) {
+                    fineSliderAngle = (progress - 90) * 0.5f
+                    applyCombinedRotation()
+                }
             }
 
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -318,7 +329,7 @@ class MainActivity : AppCompatActivity() {
             applyCombinedRotation()
         }
 
-        // Toggle Resize options (px | cm | mm | inch & Width x Height) with NO crop box
+        // Toggle Blue Resize Box on photo + px/cm/mm/inch + Width x Height panel
         chipCropToggle.setOnClickListener {
             if (!photoStage.hasPhoto()) {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
@@ -326,6 +337,7 @@ class MainActivity : AppCompatActivity() {
             }
             isResizePanelOpen = !isResizePanelOpen
             layoutCropResizePanel.visibility = if (isResizePanelOpen) View.VISIBLE else View.GONE
+            photoStage.setShowResizeBox(isResizePanelOpen)
             updateUnitChipColors()
         }
 
@@ -341,6 +353,9 @@ class MainActivity : AppCompatActivity() {
                 if (suppressDimWatch || !photoStage.hasPhoto()) return
                 val (pxW, pxH) = getTargetPixels()
                 if (pxW > 0 && pxH > 0) {
+                    if (isResizePanelOpen) {
+                        photoStage.setTargetBoxRatio(pxW, pxH)
+                    }
                     updateLiveInfoBadge(pxW, pxH)
                 } else {
                     val (curW, curH) = photoStage.getCurrentCropPixelSize()
@@ -358,6 +373,9 @@ class MainActivity : AppCompatActivity() {
                 if (!suppressDimWatch && photoStage.hasPhoto() && sizeUnit != "px") {
                     val (pxW, pxH) = getTargetPixels()
                     if (pxW > 0 && pxH > 0) {
+                        if (isResizePanelOpen) {
+                            photoStage.setTargetBoxRatio(pxW, pxH)
+                        }
                         updateLiveInfoBadge(pxW, pxH)
                     }
                 }
@@ -424,6 +442,38 @@ class MainActivity : AppCompatActivity() {
             .setNeutralButton(toBoldSerif("100%")) { _, _ ->
                 photoStage.setZoomPercent(100)
                 tvZoomVal.text = "100%"
+            }
+            .setNegativeButton(dualSlash(s1.cancel, s2.cancel), null)
+            .show()
+    }
+
+    private fun showCustomAngleDialog() {
+        if (!photoStage.hasPhoto()) return
+        val s1 = AppLangs.get(lang1Code)
+        val s2 = AppLangs.get(lang2Code)
+        var current = base90Angle + fineSliderAngle
+        if (current > 180f) current -= 360f
+        if (current < -180f) current += 360f
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(if (current % 1f == 0f) current.toInt().toString() else String.format(Locale.US, "%.1f", current))
+            hint = "-180 to +180 (°)"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(toBoldSerif("Rotate Angle (°)"))
+            .setView(input)
+            .setPositiveButton(dualSlash(s1.apply, s2.apply)) { _, _ ->
+                val deg = (input.text.toString().toFloatOrNull() ?: 0f).coerceIn(-180f, 180f)
+                base90Angle = 0f
+                fineSliderAngle = deg
+                seekRotate.progress = (deg.coerceIn(-45f, 45f) * 2f + 90f).roundToInt().coerceIn(0, 180)
+                applyCombinedRotation()
+            }
+            .setNeutralButton("0° Reset") { _, _ ->
+                base90Angle = 0f
+                fineSliderAngle = 0f
+                seekRotate.progress = 90
+                applyCombinedRotation()
             }
             .setNegativeButton(dualSlash(s1.cancel, s2.cancel), null)
             .show()
