@@ -30,8 +30,6 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     private var bitmap: Bitmap? = null
     private var baseScale = 1f
-    private var initBoxW = 1f
-    private var initBoxH = 1f
     private var zoomPct = 100
     private var pinchZoomFloat = 100f
     private var angleDeg = 0f
@@ -39,14 +37,15 @@ class PhotoCropStageView @JvmOverloads constructor(
     private var panY = 0f
 
     private var showResizeBox = false
-    private var lockOriginalAspect = true
+    private var targetAspectRatio = 0f // 0f = free, >0f = locked to typed Width:Height ratio
     private val resizeRect = RectF()
     private var hasInitialized = false
 
     private val photoMatrix = Matrix()
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val maskPaint = Paint().apply { color = Color.parseColor("#440F172A") }
 
-    // Clean solid Blue Border ONLY (No white middle lines!)
+    // Clean solid Blue Border ONLY (NO white middle grid lines!)
     private val blueBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#2563EB")
         style = Paint.Style.STROKE
@@ -59,6 +58,7 @@ class PhotoCropStageView @JvmOverloads constructor(
     private val minBoxSize = 48f * dp
 
     private var activeHandle = -1 // 0=TL,1=TR,2=BL,3=BR,4=T,5=B,6=L,7=R
+    private var isMovingBox = false
     private var isPanning = false
     private var lastTouchX = 0f
     private var lastTouchY = 0f
@@ -67,6 +67,7 @@ class PhotoCropStageView @JvmOverloads constructor(
         override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
             pinchZoomFloat = zoomPct.toFloat()
             activeHandle = -1
+            isMovingBox = false
             isPanning = false
             return bitmap != null
         }
@@ -103,6 +104,7 @@ class PhotoCropStageView @JvmOverloads constructor(
             panX = 0f
             panY = 0f
             showResizeBox = false
+            targetAspectRatio = 0f
             hasInitialized = false
         }
         if (width > 0 && height > 0 && bmp != null) {
@@ -112,7 +114,7 @@ class PhotoCropStageView @JvmOverloads constructor(
     }
 
     fun setLockOriginalAspect(lock: Boolean) {
-        lockOriginalAspect = lock
+        // Kept for compatibility
     }
 
     fun setShowResizeBox(show: Boolean) {
@@ -139,6 +141,7 @@ class PhotoCropStageView @JvmOverloads constructor(
         } else {
             clampPan()
         }
+        // Output resolution stays completely unchanged on zoom!
         invalidate()
     }
 
@@ -147,16 +150,26 @@ class PhotoCropStageView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun clearTargetBoxRatio() {
+        targetAspectRatio = 0f
+    }
+
     fun setTargetBoxRatio(reqW: Int, reqH: Int) {
         val bmp = bitmap ?: return
-        if (width <= 0 || height <= 0 || reqW <= 0 || reqH <= 0) return
+        if (reqW <= 0 || reqH <= 0) {
+            targetAspectRatio = 0f
+            return
+        }
+        targetAspectRatio = (reqW.toDouble() / reqH.toDouble()).coerceIn(0.05, 20.0).toFloat()
+        if (width <= 0 || height <= 0) return
         if (!hasInitialized) initLayout(bmp)
 
         val maxW = (width - pad * 2f).coerceAtLeast(minBoxSize)
         val maxH = (height - pad * 2f).coerceAtLeast(minBoxSize)
-        val ratio = (reqW.toDouble() / reqH.toDouble()).coerceIn(0.05, 20.0).toFloat()
+        val ratio = targetAspectRatio
 
-        var newW = initBoxW.coerceIn(minBoxSize, maxW)
+        val dispW = bmp.width * baseScale
+        var newW = dispW.coerceIn(minBoxSize, maxW)
         var newH = newW / ratio
         if (newH > maxH) {
             newH = maxH
@@ -183,12 +196,12 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     fun getCurrentCropPixelSize(): Pair<Int, Int> {
         val bmp = bitmap ?: return Pair(0, 0)
-        if (!hasInitialized || resizeRect.isEmpty || initBoxW <= 0f || initBoxH <= 0f) {
+        if (!hasInitialized || resizeRect.isEmpty || baseScale <= 0f) {
             return Pair(bmp.width, bmp.height)
         }
-        val scaleRatio = minOf(resizeRect.width() / initBoxW, resizeRect.height() / initBoxH)
-        val pxW = (bmp.width * scaleRatio).roundToInt().coerceAtLeast(1)
-        val pxH = (bmp.height * scaleRatio).roundToInt().coerceAtLeast(1)
+        // Independent of zoomPct so zooming photo NEVER changes resolution!
+        val pxW = (resizeRect.width() / baseScale).roundToInt().coerceAtLeast(1)
+        val pxH = (resizeRect.height() / baseScale).roundToInt().coerceAtLeast(1)
         return Pair(pxW, pxH)
     }
 
@@ -196,21 +209,28 @@ class PhotoCropStageView @JvmOverloads constructor(
         val bmp = bitmap ?: return null
         if (!hasInitialized) return bmp
 
+        val activeRect = if (!resizeRect.isEmpty) {
+            resizeRect
+        } else {
+            val dw = bmp.width * baseScale
+            val dh = bmp.height * baseScale
+            RectF((width - dw) / 2f, (height - dh) / 2f, (width + dw) / 2f, (height + dh) / 2f)
+        }
+
         val (naturalW, naturalH) = getCurrentCropPixelSize()
         val outW = if (exactOutW > 0) exactOutW.coerceIn(20, 4096) else naturalW.coerceIn(20, 4096)
         val outH = if (exactOutH > 0) exactOutH.coerceIn(20, 4096) else naturalH.coerceIn(20, 4096)
 
-        val activeRect = if (!resizeRect.isEmpty) resizeRect else RectF(0f, 0f, width.toFloat(), height.toFloat())
-        updatePhotoMatrix(activeRect)
-
+        updatePhotoMatrix()
         val exportMatrix = Matrix(photoMatrix)
         exportMatrix.postTranslate(-activeRect.left, -activeRect.top)
 
         val sx = outW.toFloat() / activeRect.width().coerceAtLeast(1f)
         val sy = outH.toFloat() / activeRect.height().coerceAtLeast(1f)
 
-        if (lockOriginalAspect && exactOutW > 0 && exactOutH > 0) {
-            val uniform = minOf(sx, sy)
+        if (exactOutW > 0 && exactOutH > 0) {
+            // Keep exact aspect of what is inside resizeRect without stretching!
+            val uniform = maxOf(sx, sy)
             val drawnW = activeRect.width() * uniform
             val drawnH = activeRect.height() * uniform
             exportMatrix.postScale(uniform, uniform)
@@ -230,11 +250,11 @@ class PhotoCropStageView @JvmOverloads constructor(
         val availW = (width - pad * 2f).coerceAtLeast(40f)
         val availH = (height - pad * 2f).coerceAtLeast(40f)
         baseScale = minOf(availW / bmp.width, availH / bmp.height)
-        initBoxW = bmp.width * baseScale
-        initBoxH = bmp.height * baseScale
-        val left = (width - initBoxW) / 2f
-        val top = (height - initBoxH) / 2f
-        resizeRect.set(left, top, left + initBoxW, top + initBoxH)
+        val dw = bmp.width * baseScale
+        val dh = bmp.height * baseScale
+        val left = (width - dw) / 2f
+        val top = (height - dh) / 2f
+        resizeRect.set(left, top, left + dw, top + dh)
         panX = 0f
         panY = 0f
         hasInitialized = true
@@ -243,8 +263,8 @@ class PhotoCropStageView @JvmOverloads constructor(
     private fun clampPan() {
         val bmp = bitmap ?: return
         val extraScale = ((zoomPct / 100f) - 1f).coerceAtLeast(0f)
-        val maxPanX = (bmp.width * baseScale * extraScale) / 2f + 24f * dp
-        val maxPanY = (bmp.height * baseScale * extraScale) / 2f + 24f * dp
+        val maxPanX = (bmp.width * baseScale * extraScale) / 2f + 48f * dp
+        val maxPanY = (bmp.height * baseScale * extraScale) / 2f + 48f * dp
         panX = safeClamp(panX, -maxPanX, maxPanX)
         panY = safeClamp(panY, -maxPanY, maxPanY)
     }
@@ -268,23 +288,24 @@ class PhotoCropStageView @JvmOverloads constructor(
         }
     }
 
-    private fun updatePhotoMatrix(targetRect: RectF) {
+    private fun updatePhotoMatrix() {
         val bmp = bitmap ?: return
+        // Photo transforms independently of resizeRect so zooming photo inside box works freely!
         val rad = angleDeg * PI / 180.0
         val cosA = abs(cos(rad)).toFloat()
         val sinA = abs(sin(rad)).toFloat()
+        val availW = (width - pad * 2f).coerceAtLeast(40f)
+        val availH = (height - pad * 2f).coerceAtLeast(40f)
         val rotW = (bmp.width * cosA + bmp.height * sinA).coerceAtLeast(1f)
         val rotH = (bmp.width * sinA + bmp.height * cosA).coerceAtLeast(1f)
-
-        // Auto-Fit inside targetRect so rotating 90° never cuts off edges!
-        val fitScale = minOf(targetRect.width() / rotW, targetRect.height() / rotH)
+        val fitScale = minOf(availW / rotW, availH / rotH)
         val s = fitScale * (zoomPct / 100f)
 
         photoMatrix.reset()
         photoMatrix.postTranslate(-bmp.width / 2f, -bmp.height / 2f)
         photoMatrix.postRotate(angleDeg)
         photoMatrix.postScale(s, s)
-        photoMatrix.postTranslate(targetRect.centerX() + panX, targetRect.centerY() + panY)
+        photoMatrix.postTranslate(width / 2f + panX, height / 2f + panY)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -293,18 +314,19 @@ class PhotoCropStageView @JvmOverloads constructor(
         val bmp = bitmap ?: return
         if (!hasInitialized) initLayout(bmp)
 
-        updatePhotoMatrix(resizeRect)
-
-        // Clip cleanly to resizeRect if zoom > 100 or draw full photo inside resizeRect
-        canvas.save()
-        canvas.clipRect(resizeRect)
+        updatePhotoMatrix()
         canvas.drawBitmap(bmp, photoMatrix, bitmapPaint)
-        canvas.restore()
 
-        if (showResizeBox) {
-            // ONLY crisp Blue Border around photo — NO white grid lines in middle!
-            canvas.drawRect(resizeRect, blueBorderPaint)
-        }
+        if (!showResizeBox) return
+
+        // Light translucent mask outside resizeRect so selected area inside box is crystal clear
+        canvas.drawRect(0f, 0f, width.toFloat(), resizeRect.top, maskPaint)
+        canvas.drawRect(0f, resizeRect.bottom, width.toFloat(), height.toFloat(), maskPaint)
+        canvas.drawRect(0f, resizeRect.top, resizeRect.left, resizeRect.bottom, maskPaint)
+        canvas.drawRect(resizeRect.right, resizeRect.top, width.toFloat(), resizeRect.bottom, maskPaint)
+
+        // Clean solid Blue Border ONLY (No white lines in middle!)
+        canvas.drawRect(resizeRect, blueBorderPaint)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -314,6 +336,7 @@ class PhotoCropStageView @JvmOverloads constructor(
 
         if (event.pointerCount >= 2 || scaleDetector.isInProgress) {
             activeHandle = -1
+            isMovingBox = false
             isPanning = false
             return true
         }
@@ -323,7 +346,10 @@ class PhotoCropStageView @JvmOverloads constructor(
                 lastTouchX = event.x
                 lastTouchY = event.y
                 activeHandle = if (showResizeBox) findHitHandle(event.x, event.y) else -1
-                isPanning = (activeHandle == -1 && zoomPct > 100)
+                val insideBox = showResizeBox && activeHandle == -1 && resizeRect.contains(event.x, event.y)
+                val boxSmallerThanStage = resizeRect.width() < (width - pad * 2.5f) || resizeRect.height() < (height - pad * 2.5f)
+                isMovingBox = insideBox && (boxSmallerThanStage || zoomPct <= 100)
+                isPanning = (activeHandle == -1 && !isMovingBox && zoomPct > 100)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - lastTouchX
@@ -332,9 +358,12 @@ class PhotoCropStageView @JvmOverloads constructor(
                 lastTouchY = event.y
 
                 if (activeHandle != -1 && showResizeBox) {
-                    resizePhotoBox(activeHandle, dx, dy)
+                    resizeBox(activeHandle, dx, dy)
                     invalidate()
                     notifyBoxSize()
+                } else if (isMovingBox && showResizeBox) {
+                    moveResizeBox(dx, dy)
+                    invalidate()
                 } else if (isPanning && zoomPct > 100) {
                     panX += dx
                     panY += dy
@@ -344,10 +373,23 @@ class PhotoCropStageView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 activeHandle = -1
+                isMovingBox = false
                 isPanning = false
             }
         }
         return true
+    }
+
+    private fun moveResizeBox(dx: Float, dy: Float) {
+        val minL = pad
+        val minT = pad
+        val maxR = (width - pad).coerceAtLeast(pad + minBoxSize)
+        val maxB = (height - pad).coerceAtLeast(pad + minBoxSize)
+        val w = resizeRect.width()
+        val h = resizeRect.height()
+        val newLeft = safeClamp(resizeRect.left + dx, minL, (maxR - w).coerceAtLeast(minL))
+        val newTop = safeClamp(resizeRect.top + dy, minT, (maxB - h).coerceAtLeast(minT))
+        resizeRect.set(newLeft, newTop, (newLeft + w).coerceAtMost(maxR), (newTop + h).coerceAtMost(maxB))
     }
 
     private fun findHitHandle(x: Float, y: Float): Int {
@@ -375,21 +417,15 @@ class PhotoCropStageView @JvmOverloads constructor(
         return bestIdx
     }
 
-    private fun resizePhotoBox(handle: Int, dx: Float, dy: Float) {
-        val bmp = bitmap ?: return
+    private fun resizeBox(handle: Int, dx: Float, dy: Float) {
         val minL = pad
         val minT = pad
         val maxR = (width - pad).coerceAtLeast(pad + minBoxSize)
         val maxB = (height - pad).coerceAtLeast(pad + minBoxSize)
 
-        // Keep uniform Original aspect ratio when dragging corners, or adjust smoothly from edges
-        val rad = angleDeg * PI / 180.0
-        val cosA = abs(cos(rad)).toFloat()
-        val sinA = abs(sin(rad)).toFloat()
-        val ratio = (bmp.width * cosA + bmp.height * sinA) /
-            (bmp.width * sinA + bmp.height * cosA).coerceAtLeast(1f)
-
-        if (handle in 0..3) {
+        if (targetAspectRatio > 0f && handle in 0..3) {
+            // Keep locked Width:Height aspect ratio when resizing corners
+            val ratio = targetAspectRatio
             val anchorX = if (handle == 0 || handle == 2) resizeRect.right else resizeRect.left
             val anchorY = if (handle == 0 || handle == 1) resizeRect.bottom else resizeRect.top
             val maxAvailW = if (handle == 0 || handle == 2) (anchorX - minL) else (maxR - anchorX)
@@ -405,16 +441,24 @@ class PhotoCropStageView @JvmOverloads constructor(
             }
             if (handle == 0 || handle == 2) resizeRect.left = anchorX - newW else resizeRect.right = anchorX + newW
             if (handle == 0 || handle == 1) resizeRect.top = anchorY - newH else resizeRect.bottom = anchorY + newH
-        } else {
-            if (handle == 6) {
-                resizeRect.left = safeClamp(resizeRect.left + dx, minL, (resizeRect.right - minBoxSize).coerceAtLeast(minL))
-            } else if (handle == 7) {
-                resizeRect.right = safeClamp(resizeRect.right + dx, (resizeRect.left + minBoxSize).coerceAtMost(maxR), maxR)
-            } else if (handle == 4) {
-                resizeRect.top = safeClamp(resizeRect.top + dy, minT, (resizeRect.bottom - minBoxSize).coerceAtLeast(minT))
-            } else if (handle == 5) {
-                resizeRect.bottom = safeClamp(resizeRect.bottom + dy, (resizeRect.top + minBoxSize).coerceAtMost(maxB), maxB)
-            }
+            return
+        }
+
+        if (handle == 0 || handle == 2 || handle == 6) {
+            val upper = (resizeRect.right - minBoxSize).coerceAtLeast(minL)
+            resizeRect.left = safeClamp(resizeRect.left + dx, minL, upper)
+        }
+        if (handle == 1 || handle == 3 || handle == 7) {
+            val lower = (resizeRect.left + minBoxSize).coerceAtMost(maxR)
+            resizeRect.right = safeClamp(resizeRect.right + dx, lower, maxR)
+        }
+        if (handle == 0 || handle == 1 || handle == 4) {
+            val upper = (resizeRect.bottom - minBoxSize).coerceAtLeast(minT)
+            resizeRect.top = safeClamp(resizeRect.top + dy, minT, upper)
+        }
+        if (handle == 2 || handle == 3 || handle == 5) {
+            val lower = (resizeRect.top + minBoxSize).coerceAtMost(maxB)
+            resizeRect.bottom = safeClamp(resizeRect.bottom + dy, lower, maxB)
         }
     }
 
