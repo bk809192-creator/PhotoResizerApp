@@ -269,9 +269,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun currentTotalAngle(): Float {
+        var total = base90Angle + fineSliderAngle
+        if (total > 180f) total -= 360f
+        if (total < -180f) total += 360f
+        return total
+    }
+
     private fun getActivePhotoAspectRatio(): Double {
         if (originalWidthPx <= 0 || originalHeightPx <= 0) return 1.0
-        val total = abs((base90Angle + fineSliderAngle).roundToInt()) % 180
+        val total = abs(currentTotalAngle().roundToInt()) % 180
         return if (total in 45..135) {
             originalHeightPx.toDouble() / originalWidthPx.toDouble()
         } else {
@@ -295,7 +302,6 @@ class MainActivity : AppCompatActivity() {
         photoStage.onCropBoxChanged = { pxW, pxH ->
             val typed = getTargetPixels()
             if (typed.first > 0 && typed.second > 0) {
-                // Keep resolution locked to typed Width x Height even when dragging box!
                 updateLiveInfoBadge(typed.first, typed.second)
             } else {
                 updateLiveInfoBadge(pxW, pxH)
@@ -383,9 +389,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyCombinedRotation() {
-        var total = base90Angle + fineSliderAngle
-        if (total > 180f) total -= 360f
-        if (total < -180f) total += 360f
+        val total = currentTotalAngle()
         tvAngleVal.text = if (total % 1f == 0f) "${total.toInt()}°" else String.format(Locale.US, "%.1f°", total)
         if (photoStage.hasPhoto()) {
             photoStage.setRotationAngle(total)
@@ -447,9 +451,7 @@ class MainActivity : AppCompatActivity() {
         if (!photoStage.hasPhoto()) return
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
-        var current = base90Angle + fineSliderAngle
-        if (current > 180f) current -= 360f
-        if (current < -180f) current += 360f
+        val current = currentTotalAngle()
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText(if (current % 1f == 0f) current.toInt().toString() else String.format(Locale.US, "%.1f", current))
@@ -885,6 +887,7 @@ class MainActivity : AppCompatActivity() {
         tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).removingBg, AppLangs.get(lang2Code).removingBg)
         progressOverlay.visibility = View.VISIBLE
 
+        val angleToApply = currentTotalAngle()
         val inputBmp = scaleDownIfNeeded(src, 1600)
         val options = SubjectSegmenterOptions.Builder()
             .enableForegroundConfidenceMask()
@@ -896,17 +899,24 @@ class MainActivity : AppCompatActivity() {
         segmenter.process(inputImage)
             .addOnSuccessListener { result ->
                 Thread {
-                    val refinedFg = buildRefinedForeground(inputBmp, result.foregroundConfidenceMask)
+                    val rawFg = buildRefinedForeground(inputBmp, result.foregroundConfidenceMask)
                         ?: result.foregroundBitmap
+                    // Rotate extracted foreground to match user's current rotated position!
+                    val displayFg = if (rawFg != null && abs(angleToApply) > 0.1f) {
+                        val m = Matrix().apply { postRotate(angleToApply) }
+                        Bitmap.createBitmap(rawFg, 0, 0, rawFg.width, rawFg.height, m, true)
+                    } else {
+                        rawFg
+                    }
                     runOnUiThread {
                         progressOverlay.visibility = View.GONE
-                        if (refinedFg == null) {
+                        if (displayFg == null) {
                             Toast.makeText(this, "Subject not found", Toast.LENGTH_SHORT).show()
                             return@runOnUiThread
                         }
-                        fgRemovedBitmap = refinedFg
-                        bgEditedBitmap = refinedFg
-                        showVisualColorBgDialog(refinedFg)
+                        fgRemovedBitmap = displayFg
+                        bgEditedBitmap = displayFg
+                        showVisualColorBgDialog(displayFg)
                     }
                 }.start()
             }
@@ -961,11 +971,11 @@ class MainActivity : AppCompatActivity() {
         val dp = resources.displayMetrics.density
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
+            setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (6 * dp).toInt())
         }
 
         val previewFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (220 * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (210 * dp).toInt())
         }
         val checkerView = View(this).apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
@@ -990,12 +1000,12 @@ class MainActivity : AppCompatActivity() {
         previewFrame.addView(preview)
         root.addView(previewFrame)
 
+        // Row 1: 6 responsive boxes (fit 100% inside dialog with zero clipping!)
         val row1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, (12 * dp).toInt(), 0, (6 * dp).toInt())
+            setPadding(0, (10 * dp).toInt(), 0, (5 * dp).toInt())
         }
-
         val solids = listOf(
             null,
             Color.WHITE,
@@ -1015,12 +1025,12 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(row1)
 
+        // Row 2: 6 responsive boxes (extra solids + gradients)
         val row2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, (4 * dp).toInt(), 0, (10 * dp).toInt())
+            setPadding(0, (3 * dp).toInt(), 0, (10 * dp).toInt())
         }
-
         val extraSolids = listOf(
             Color.parseColor("#10B981"),
             Color.parseColor("#FACC15"),
@@ -1035,7 +1045,6 @@ class MainActivity : AppCompatActivity() {
             }
             row2.addView(box)
         }
-
         val gradients = listOf(
             Pair(Color.parseColor("#FF7E5F"), Color.parseColor("#FEB47B")),
             Pair(Color.parseColor("#2193B0"), Color.parseColor("#6DD5ED")),
@@ -1052,13 +1061,35 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(row2)
 
+        // Row 3: Custom Color Picker + Gallery Background side-by-side
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val customColorBtn = MaterialButton(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = (4 * dp).toInt()
+            }
+            text = "🎨 " + toBoldSerif("Custom Color")
+            textSize = 11.5f
+            maxLines = 2
+            setBackgroundColor(Color.parseColor("#7C3AED"))
+            setOnClickListener { showCustomColorPickerDialog(fg, preview) }
+        }
         val galleryBtn = MaterialButton(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = (4 * dp).toInt()
+            }
             text = dualSlash(s1.galleryBg, s2.galleryBg)
+            textSize = 11.5f
+            maxLines = 2
             setOnClickListener {
                 pickBgPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
         }
-        root.addView(galleryBtn)
+        btnRow.addView(customColorBtn)
+        btnRow.addView(galleryBtn)
+        root.addView(btnRow)
 
         AlertDialog.Builder(this)
             .setTitle(dualSlash(s1.bgRemove, s2.bgRemove))
@@ -1066,8 +1097,115 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(dualSlash(s1.apply, s2.apply)) { _, _ ->
                 bgEditedBitmap?.let {
                     originalUprightBitmap = it
+                    originalWidthPx = it.width
+                    originalHeightPx = it.height
+                    // Rotation is already baked into displayFg so reset angle cleanly without double-rotating!
+                    base90Angle = 0f
+                    fineSliderAngle = 0f
+                    seekRotate.progress = 90
+                    tvAngleVal.text = "0°"
+                    photoStage.setRotationAngle(0f)
                     photoStage.setPhoto(it, resetTransform = false)
                 }
+            }
+            .setNegativeButton(dualSlash(s1.cancel, s2.cancel), null)
+            .show()
+    }
+
+    private fun showCustomColorPickerDialog(fg: Bitmap, mainPreview: ImageView) {
+        val s1 = AppLangs.get(lang1Code)
+        val s2 = AppLangs.get(lang2Code)
+        val dp = resources.displayMetrics.density
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((18 * dp).toInt(), (14 * dp).toInt(), (18 * dp).toInt(), (6 * dp).toInt())
+        }
+
+        val swatch = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (48 * dp).toInt())
+            gravity = Gravity.CENTER
+            textSize = 13f
+        }
+        layout.addView(swatch)
+
+        var hue = 210f
+        var sat = 0.8f
+        var bri = 0.9f
+
+        fun updateSwatch(): Int {
+            val c = Color.HSVToColor(floatArrayOf(hue, sat, bri))
+            swatch.background = GradientDrawable().apply {
+                setColor(c)
+                cornerRadius = 10 * dp
+                setStroke((2 * dp).toInt(), Color.parseColor("#94A3B8"))
+            }
+            swatch.text = String.format("#%06X", 0xFFFFFF and c)
+            swatch.setTextColor(if (bri > 0.55f && sat < 0.6f) Color.BLACK else Color.WHITE)
+            return c
+        }
+
+        val lblHue = TextView(this).apply {
+            text = "Color (Hue)"
+            setPadding(0, (10 * dp).toInt(), 0, (2 * dp).toInt())
+        }
+        val seekHue = SeekBar(this).apply {
+            max = 360
+            progress = hue.toInt()
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN,
+                    Color.BLUE, Color.MAGENTA, Color.RED
+                )
+            ).apply { cornerRadius = 8 * dp }
+        }
+        val lblSat = TextView(this).apply {
+            text = "Shade (Light ↔ Deep)"
+            setPadding(0, (10 * dp).toInt(), 0, (2 * dp).toInt())
+        }
+        val seekSat = SeekBar(this).apply {
+            max = 100
+            progress = (sat * 100).toInt()
+        }
+        val lblBri = TextView(this).apply {
+            text = "Brightness (Dark ↔ Bright)"
+            setPadding(0, (10 * dp).toInt(), 0, (2 * dp).toInt())
+        }
+        val seekBri = SeekBar(this).apply {
+            max = 100
+            progress = (bri * 100).toInt()
+        }
+
+        val listener = object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                hue = seekHue.progress.toFloat()
+                sat = seekSat.progress / 100f
+                bri = seekBri.progress / 100f
+                updateSwatch()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        }
+        seekHue.setOnSeekBarChangeListener(listener)
+        seekSat.setOnSeekBarChangeListener(listener)
+        seekBri.setOnSeekBarChangeListener(listener)
+
+        layout.addView(lblHue)
+        layout.addView(seekHue)
+        layout.addView(lblSat)
+        layout.addView(seekSat)
+        layout.addView(lblBri)
+        layout.addView(seekBri)
+        updateSwatch()
+
+        AlertDialog.Builder(this)
+            .setTitle("🎨 " + toBoldSerif("Custom Color"))
+            .setView(layout)
+            .setPositiveButton(dualSlash(s1.apply, s2.apply)) { _, _ ->
+                val picked = updateSwatch()
+                val bmp = compositeSolid(fg, picked)
+                bgEditedBitmap = bmp
+                mainPreview.setImageBitmap(bmp)
             }
             .setNegativeButton(dualSlash(s1.cancel, s2.cancel), null)
             .show()
@@ -1080,12 +1218,12 @@ class MainActivity : AppCompatActivity() {
         gradEnd: Int?,
         isTransparent: Boolean
     ): View {
-        val size = (44 * dp).toInt()
-        val margin = (4 * dp).toInt()
+        val height = (36 * dp).toInt()
+        val margin = (3 * dp).toInt()
         val drawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 10 * dp
-            setStroke((2 * dp).toInt(), Color.parseColor("#94A3B8"))
+            cornerRadius = 8 * dp
+            setStroke((1.5f * dp).toInt(), Color.parseColor("#94A3B8"))
             when {
                 isTransparent -> setColor(Color.TRANSPARENT)
                 solidColor != null -> setColor(solidColor)
@@ -1096,14 +1234,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(size, size).apply {
+            // Responsive 0dp + weight=1f ensures all 6 boxes fit cleanly inside dialog without clipping!
+            layoutParams = LinearLayout.LayoutParams(0, height, 1f).apply {
                 setMargins(margin, 0, margin, 0)
             }
             background = drawable
             gravity = Gravity.CENTER
             if (isTransparent) {
                 text = "✕"
-                textSize = 16f
+                textSize = 15f
                 setTextColor(Color.parseColor("#64748B"))
             }
         }
