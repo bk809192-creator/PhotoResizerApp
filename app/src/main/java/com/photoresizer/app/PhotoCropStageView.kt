@@ -31,6 +31,7 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     private var bitmap: Bitmap? = null
     private var baseScale = 1f
+    private var currentFitScale = 1f
     private var zoomPct = 100
     private var pinchZoomFloat = 100f
     private var angleDeg = 0f
@@ -155,6 +156,7 @@ class PhotoCropStageView @JvmOverloads constructor(
         angleDeg = deg
         if (!hasUserEditedBox) snapBoxToPhotoOutline()
         invalidate()
+        notifyBoxSize()
     }
 
     fun clearTargetBoxRatio() {
@@ -204,11 +206,12 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     fun getCurrentCropPixelSize(): Pair<Int, Int> {
         val bmp = bitmap ?: return Pair(0, 0)
-        if (!hasInitialized || resizeRect.isEmpty || baseScale <= 0f) {
+        val scaleRef = if (currentFitScale > 0f) currentFitScale else baseScale
+        if (!hasInitialized || resizeRect.isEmpty || scaleRef <= 0f) {
             return Pair(bmp.width, bmp.height)
         }
-        val pxW = (resizeRect.width() / baseScale).roundToInt().coerceAtLeast(1)
-        val pxH = (resizeRect.height() / baseScale).roundToInt().coerceAtLeast(1)
+        val pxW = (resizeRect.width() / scaleRef).roundToInt().coerceAtLeast(1)
+        val pxH = (resizeRect.height() / scaleRef).roundToInt().coerceAtLeast(1)
         return Pair(pxW, pxH)
     }
 
@@ -264,13 +267,14 @@ class PhotoCropStageView @JvmOverloads constructor(
         val rotH = (bmp.width * sinA + bmp.height * cosA).coerceAtLeast(1f)
         val fit = minOf(availW / rotW, availH / rotH)
         baseScale = minOf(availW / bmp.width, availH / bmp.height)
+        currentFitScale = fit
 
-        val dw = rotW * fit * (zoomPct / 100f).coerceAtMost(1f)
-        val dh = rotH * fit * (zoomPct / 100f).coerceAtMost(1f)
+        val dw = rotW * fit
+        val dh = rotH * fit
         val clampedW = dw.coerceAtMost(availW)
         val clampedH = dh.coerceAtMost(availH)
-        val cx = (width / 2f + panX).coerceIn(pad + clampedW / 2f, (width - pad - clampedW / 2f).coerceAtLeast(pad + clampedW / 2f))
-        val cy = (height / 2f + panY).coerceIn(pad + clampedH / 2f, (height - pad - clampedH / 2f).coerceAtLeast(pad + clampedH / 2f))
+        val cx = width / 2f
+        val cy = height / 2f
         resizeRect.set(cx - clampedW / 2f, cy - clampedH / 2f, cx + clampedW / 2f, cy + clampedH / 2f)
     }
 
@@ -278,6 +282,7 @@ class PhotoCropStageView @JvmOverloads constructor(
         val availW = (width - pad * 2f).coerceAtLeast(40f)
         val availH = (height - pad * 2f).coerceAtLeast(40f)
         baseScale = minOf(availW / bmp.width, availH / bmp.height)
+        currentFitScale = baseScale
         panX = 0f
         panY = 0f
         snapBoxToPhotoOutline()
@@ -331,6 +336,7 @@ class PhotoCropStageView @JvmOverloads constructor(
         val rotW = (bmp.width * cosA + bmp.height * sinA).coerceAtLeast(1f)
         val rotH = (bmp.width * sinA + bmp.height * cosA).coerceAtLeast(1f)
         val fitScale = minOf(availW / rotW, availH / rotH)
+        currentFitScale = fitScale
         val s = fitScale * (zoomPct / 100f)
 
         photoMatrix.reset()
