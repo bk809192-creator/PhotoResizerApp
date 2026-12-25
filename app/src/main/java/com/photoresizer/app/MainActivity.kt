@@ -337,7 +337,6 @@ class MainActivity : AppCompatActivity() {
             applyCombinedRotation()
         }
 
-        // Open/Close Zoom + Rotate + Resize Units + Width x Height + Blue Box together!
         chipCropToggle.setOnClickListener {
             if (!photoStage.hasPhoto()) {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
@@ -846,7 +845,8 @@ class MainActivity : AppCompatActivity() {
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             val realW = bounds.outWidth
             val realH = bounds.outHeight
-            val bmp = decodeScaledBitmapFromUri(uri, 2000)
+            // Keep full crisp camera/gallery resolution up to 4096px!
+            val bmp = decodeScaledBitmapFromUri(uri, 4096)
 
             runOnUiThread {
                 progressOverlay.visibility = View.GONE
@@ -1344,7 +1344,7 @@ class MainActivity : AppCompatActivity() {
                         compressToJpgBytes(opaque, targetBytes, allowDownscale = !hasExactSize)
                     } else {
                         val baos = ByteArrayOutputStream()
-                        opaque.compress(Bitmap.CompressFormat.JPEG, 92, baos)
+                        opaque.compress(Bitmap.CompressFormat.JPEG, 95, baos)
                         baos.toByteArray()
                     }
                     val withDpi = applyDpiToJpg(rawJpg, dpi, targetBytes)
@@ -1354,7 +1354,7 @@ class MainActivity : AppCompatActivity() {
                     savedUri = saveBytesToPictures(fileName, mimeType, outBytes)
                 } else {
                     val opaque = ensureOpaqueWhite(sizedBitmap)
-                    outBytes = compressToPdfBytes(opaque, targetBytes, dpi)
+                    outBytes = compressToPdfBytes(opaque, targetBytes, dpi, allowDownscale = !hasExactSize)
                     mimeType = "application/pdf"
                     fileName = "Photo_${System.currentTimeMillis()}.pdf"
                     savedUri = saveBytesToDownloads(fileName, mimeType, outBytes)
@@ -1390,7 +1390,7 @@ class MainActivity : AppCompatActivity() {
         var current = bitmap
         var best = ByteArray(0)
         for (step in 0..8) {
-            var low = 10
+            var low = 15
             var high = 100
             var stepBest: ByteArray? = null
             while (low <= high) {
@@ -1414,10 +1414,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val fallback = ByteArrayOutputStream()
-            current.compress(Bitmap.CompressFormat.JPEG, 5, fallback)
+            current.compress(Bitmap.CompressFormat.JPEG, 8, fallback)
             best = fallback.toByteArray()
-            if (best.size <= safeMax) return best
-            if (!allowDownscale && step >= 2) break
+            if (best.size <= safeMax || !allowDownscale) return best
             val nw = (current.width * 0.8f).toInt().coerceAtLeast(60)
             val nh = (current.height * 0.8f).toInt().coerceAtLeast(60)
             if (nw == current.width && nh == current.height) break
@@ -1484,9 +1483,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun compressToPdfBytes(bitmap: Bitmap, maxBytes: Long, dpi: Int): ByteArray {
+    private fun compressToPdfBytes(bitmap: Bitmap, maxBytes: Long, dpi: Int, allowDownscale: Boolean): ByteArray {
         val safeMax = maxOf(maxBytes, MIN_FILE_BYTES)
-        var current = scaleDownIfNeeded(bitmap, 1600)
+        var current = scaleDownIfNeeded(bitmap, 2400)
         val pageW = ((bitmap.width * 72f) / dpi).toInt().coerceIn(200, 1200)
         val pageH = ((pageW.toFloat() * bitmap.height) / bitmap.width).toInt().coerceAtLeast(100)
         var lastBytes = ByteArray(0)
@@ -1509,6 +1508,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 break
             }
+            if (!allowDownscale && safeMax == Long.MAX_VALUE) break
             val nw = (current.width * 0.78f).toInt().coerceAtLeast(60)
             val nh = (current.height * 0.78f).toInt().coerceAtLeast(60)
             if (nw == current.width && nh == current.height) break
