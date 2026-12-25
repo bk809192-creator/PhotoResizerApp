@@ -332,7 +332,6 @@ class PhotoCropStageView @JvmOverloads constructor(
                     snapBoxToPhotoOutline()
                 }
             } else if (oldw > 0 && oldh > 0) {
-                // Proportionally scale user's dragged box when keyboard opens or closes!
                 val scaleFactor = minOf(newAvailW / oldAvailW, newAvailH / oldAvailH)
                 val relCx = (resizeRect.centerX() - oldw / 2f) * scaleFactor
                 val relCy = (resizeRect.centerY() - oldh / 2f) * scaleFactor
@@ -410,7 +409,7 @@ class PhotoCropStageView @JvmOverloads constructor(
                 activeHandle = if (showResizeBox) findHitHandle(event.x, event.y) else -1
                 val insideBox = showResizeBox && activeHandle == -1 && resizeRect.contains(event.x, event.y)
                 val boxSmallerThanStage = resizeRect.width() < (width - pad * 2.5f) || resizeRect.height() < (height - pad * 2.5f)
-                isMovingBox = insideBox && (boxSmallerThanStage && hasUserDraggedBox)
+                isMovingBox = insideBox && boxSmallerThanStage
                 isPanning = (activeHandle == -1 && !isMovingBox)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -491,23 +490,45 @@ class PhotoCropStageView @JvmOverloads constructor(
         val maxR = (width - pad).coerceAtLeast(pad + minBoxSize)
         val maxB = (height - pad).coerceAtLeast(pad + minBoxSize)
 
-        if (targetAspectRatio > 0f && handle in 0..3) {
+        if (targetAspectRatio > 0f) {
             val ratio = targetAspectRatio
-            val anchorX = if (handle == 0 || handle == 2) resizeRect.right else resizeRect.left
-            val anchorY = if (handle == 0 || handle == 1) resizeRect.bottom else resizeRect.top
-            val maxAvailW = if (handle == 0 || handle == 2) (anchorX - minL) else (maxR - anchorX)
-            val maxAvailH = if (handle == 0 || handle == 1) (anchorY - minT) else (maxB - anchorY)
+            if (handle in 0..3) {
+                val anchorX = if (handle == 0 || handle == 2) resizeRect.right else resizeRect.left
+                val anchorY = if (handle == 0 || handle == 1) resizeRect.bottom else resizeRect.top
+                val maxAvailW = if (handle == 0 || handle == 2) (anchorX - minL) else (maxR - anchorX)
+                val maxAvailH = if (handle == 0 || handle == 1) (anchorY - minT) else (maxB - anchorY)
 
-            val maxW = minOf(maxAvailW, maxAvailH * ratio).coerceAtLeast(minBoxSize)
-            val targetX = if (handle == 0 || handle == 2) resizeRect.left + dx else resizeRect.right + dx
-            var newW = abs(targetX - anchorX).coerceIn(minBoxSize, maxW)
-            var newH = newW / ratio
-            if (newH < minBoxSize) {
-                newH = minBoxSize
-                newW = (newH * ratio).coerceAtMost(maxW)
+                val maxW = minOf(maxAvailW, maxAvailH * ratio).coerceAtLeast(minBoxSize)
+                val targetX = if (handle == 0 || handle == 2) resizeRect.left + dx else resizeRect.right + dx
+                var newW = abs(targetX - anchorX).coerceIn(minBoxSize, maxW)
+                var newH = newW / ratio
+                if (newH < minBoxSize) {
+                    newH = minBoxSize
+                    newW = (newH * ratio).coerceAtMost(maxW)
+                }
+                if (handle == 0 || handle == 2) resizeRect.left = anchorX - newW else resizeRect.right = anchorX + newW
+                if (handle == 0 || handle == 1) resizeRect.top = anchorY - newH else resizeRect.bottom = anchorY + newH
+            } else {
+                // Edge drag keeps Width:Height ratio centered vertically/horizontally
+                val cx = resizeRect.centerX()
+                val cy = resizeRect.centerY()
+                val maxAvailW = minOf(cx - minL, maxR - cx) * 2f
+                val maxAvailH = minOf(cy - minT, maxB - cy) * 2f
+                val maxW = minOf(maxAvailW, maxAvailH * ratio).coerceAtLeast(minBoxSize)
+
+                var newW = if (handle == 6) resizeRect.width() - dx * 2f
+                else if (handle == 7) resizeRect.width() + dx * 2f
+                else if (handle == 4) (resizeRect.height() - dy * 2f) * ratio
+                else (resizeRect.height() + dy * 2f) * ratio
+
+                newW = newW.coerceIn(minBoxSize, maxW)
+                var newH = newW / ratio
+                if (newH < minBoxSize) {
+                    newH = minBoxSize
+                    newW = (newH * ratio).coerceAtMost(maxW)
+                }
+                resizeRect.set(cx - newW / 2f, cy - newH / 2f, cx + newW / 2f, cy + newH / 2f)
             }
-            if (handle == 0 || handle == 2) resizeRect.left = anchorX - newW else resizeRect.right = anchorX + newW
-            if (handle == 0 || handle == 1) resizeRect.top = anchorY - newH else resizeRect.bottom = anchorY + newH
             return
         }
 
