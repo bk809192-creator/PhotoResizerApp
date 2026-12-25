@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var photoStage: PhotoCropStageView
     private lateinit var tvLivePhotoInfo: TextView
     private lateinit var layoutPlaceholder: LinearLayout
+    private lateinit var layoutZoomRotateBar: LinearLayout
     private lateinit var layoutCropResizePanel: LinearLayout
     private lateinit var scrollControls: ScrollView
     private lateinit var progressOverlay: FrameLayout
@@ -208,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         photoStage = findViewById(R.id.photoStage)
         tvLivePhotoInfo = findViewById(R.id.tvLivePhotoInfo)
         layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
+        layoutZoomRotateBar = findViewById(R.id.layoutZoomRotateBar)
         layoutCropResizePanel = findViewById(R.id.layoutCropResizePanel)
         scrollControls = findViewById(R.id.scrollControls)
         progressOverlay = findViewById(R.id.progressOverlay)
@@ -335,13 +337,16 @@ class MainActivity : AppCompatActivity() {
             applyCombinedRotation()
         }
 
+        // Open/Close Zoom + Rotate + Resize Units + Width x Height + Blue Box together!
         chipCropToggle.setOnClickListener {
             if (!photoStage.hasPhoto()) {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             isResizePanelOpen = !isResizePanelOpen
-            layoutCropResizePanel.visibility = if (isResizePanelOpen) View.VISIBLE else View.GONE
+            val vis = if (isResizePanelOpen) View.VISIBLE else View.GONE
+            layoutZoomRotateBar.visibility = vis
+            layoutCropResizePanel.visibility = vis
             photoStage.setShowResizeBox(isResizePanelOpen)
             updateUnitChipColors()
         }
@@ -857,6 +862,7 @@ class MainActivity : AppCompatActivity() {
                 base90Angle = 0f
                 fineSliderAngle = 0f
                 isResizePanelOpen = false
+                layoutZoomRotateBar.visibility = View.GONE
                 layoutCropResizePanel.visibility = View.GONE
                 seekRotate.progress = 90
                 tvAngleVal.text = "0°"
@@ -901,7 +907,6 @@ class MainActivity : AppCompatActivity() {
                 Thread {
                     val rawFg = buildRefinedForeground(inputBmp, result.foregroundConfidenceMask)
                         ?: result.foregroundBitmap
-                    // Rotate extracted foreground to match user's current rotated position!
                     val displayFg = if (rawFg != null && abs(angleToApply) > 0.1f) {
                         val m = Matrix().apply { postRotate(angleToApply) }
                         Bitmap.createBitmap(rawFg, 0, 0, rawFg.width, rawFg.height, m, true)
@@ -1000,7 +1005,6 @@ class MainActivity : AppCompatActivity() {
         previewFrame.addView(preview)
         root.addView(previewFrame)
 
-        // Row 1: 6 responsive boxes (fit 100% inside dialog with zero clipping!)
         val row1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1025,7 +1029,6 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(row1)
 
-        // Row 2: 6 responsive boxes (extra solids + gradients)
         val row2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1061,7 +1064,6 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(row2)
 
-        // Row 3: Custom Color Picker + Gallery Background side-by-side
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1099,7 +1101,6 @@ class MainActivity : AppCompatActivity() {
                     originalUprightBitmap = it
                     originalWidthPx = it.width
                     originalHeightPx = it.height
-                    // Rotation is already baked into displayFg so reset angle cleanly without double-rotating!
                     base90Angle = 0f
                     fineSliderAngle = 0f
                     seekRotate.progress = 90
@@ -1234,7 +1235,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return TextView(this).apply {
-            // Responsive 0dp + weight=1f ensures all 6 boxes fit cleanly inside dialog without clipping!
             layoutParams = LinearLayout.LayoutParams(0, height, 1f).apply {
                 setMargins(margin, 0, margin, 0)
             }
