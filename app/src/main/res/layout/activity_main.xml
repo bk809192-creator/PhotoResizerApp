@@ -257,15 +257,17 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Real-Time Zoom (1% to 500%) & Fine Slow Rotate Slider Strip -->
+        <!-- Zoom & Rotate Strip (Hidden Until Resize Button Is Clicked!) -->
         <LinearLayout
+            android:id="@+id/layoutZoomRotateBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_3d_card"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="8dp"
-            android:paddingVertical="5dp">
+            android:paddingVertical="5dp"
+            android:visibility="gone">
 
             <TextView
                 android:id="@+id/btnZoomOut"
@@ -353,18 +355,18 @@
                 android:orientation="vertical"
                 android:paddingHorizontal="10dp"
                 android:paddingTop="6dp"
-                android:paddingBottom="10dp">
+                android:paddingBottom="8dp">
 
-                <!-- Crop & Resize Toggle Button -->
+                <!-- Resize Toggle Button -->
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipCropToggle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
-                    android:text="✂️ 𝐂𝐫𝐨𝐩 &amp; 𝐑𝐞𝐬𝐢𝐳𝐞 / क्रॉप और रिसाइज़"
+                    android:text="📐 𝐑𝐞𝐬𝐢𝐳𝐞 / रिसाइज़"
                     android:textSize="12.5sp" />
 
-                <!-- Hidden Until Crop & Resize Button Is Clicked -->
+                <!-- Hidden Until Resize Button Is Clicked -->
                 <LinearLayout
                     android:id="@+id/layoutCropResizePanel"
                     android:layout_width="match_parent"
@@ -509,18 +511,20 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <!-- 3D Save Buttons -->
+                <!-- Sleeker & Smaller 3D Save Buttons -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:orientation="horizontal">
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="18dp">
 
                     <TextView
                         android:id="@+id/btnSaveJpg"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="42dp"
+                        android:layout_marginEnd="10dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_3d_blue"
                         android:clickable="true"
@@ -530,13 +534,13 @@
                         android:maxLines="2"
                         android:text="𝐒𝐚𝐯𝐞 𝐉𝐏𝐆&#10;JPG सेव"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/btnSavePdf"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
-                        android:layout_marginStart="6dp"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="10dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_3d_teal"
                         android:clickable="true"
@@ -546,7 +550,7 @@
                         android:maxLines="2"
                         android:text="𝐒𝐚𝐯𝐞 𝐏𝐃𝐅&#10;PDF सेव"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
