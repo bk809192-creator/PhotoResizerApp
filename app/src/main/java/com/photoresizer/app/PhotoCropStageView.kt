@@ -580,3 +580,4 @@ class PhotoCropStageView @JvmOverloads constructor(
         if (w > 0 && h > 0) onCropBoxChanged?.invoke(w, h)
     }
 }
+
