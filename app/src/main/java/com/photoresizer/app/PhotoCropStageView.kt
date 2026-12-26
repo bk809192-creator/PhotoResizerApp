@@ -40,7 +40,9 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     private var showResizeBox = false
     private var hasUserDraggedBox = false
-    private var targetAspectRatio = 0f
+    private var targetAspectRatio = 0.0
+    private var lockedWidthPx = 0
+    private var lockedHeightPx = 0
     private val resizeRect = RectF()
     private var hasInitialized = false
 
@@ -109,6 +111,8 @@ class PhotoCropStageView @JvmOverloads constructor(
         return if (maxVal <= minVal) (minVal + maxVal) * 0.5f else v.coerceIn(minVal, maxVal)
     }
 
+    private fun hasLockedResolution(): Boolean = lockedWidthPx > 0 && lockedHeightPx > 0 && targetAspectRatio > 0.0
+
     fun setPhoto(bmp: Bitmap?, resetTransform: Boolean = true) {
         bitmap = bmp
         if (resetTransform) {
@@ -118,7 +122,9 @@ class PhotoCropStageView @JvmOverloads constructor(
             panY = 0f
             showResizeBox = false
             hasUserDraggedBox = false
-            targetAspectRatio = 0f
+            targetAspectRatio = 0.0
+            lockedWidthPx = 0
+            lockedHeightPx = 0
             hasInitialized = false
         }
         if (width > 0 && height > 0 && bmp != null) {
@@ -135,7 +141,7 @@ class PhotoCropStageView @JvmOverloads constructor(
             if (show && bitmap != null && width > 0 && height > 0) {
                 if (!hasInitialized) initLayout(bitmap!!)
                 if (!hasUserDraggedBox) {
-                    if (targetAspectRatio > 0f) applyTargetRatioBox() else snapBoxToPhotoOutline()
+                    if (hasLockedResolution()) applyTargetRatioBox() else snapBoxToPhotoOutline()
                 }
             }
             invalidate()
@@ -144,7 +150,7 @@ class PhotoCropStageView @JvmOverloads constructor(
 
     fun setShowCropBox(show: Boolean) = setShowResizeBox(show)
     fun isCropBoxVisible(): Boolean = showResizeBox
-    fun hasCustomCropDragged(): Boolean = false
+    fun hasCustomCropDragged(): Boolean = hasUserDraggedBox
     fun hasPhoto(): Boolean = bitmap != null
     fun getZoomPercent(): Int = zoomPct
 
@@ -157,14 +163,16 @@ class PhotoCropStageView @JvmOverloads constructor(
     fun setRotationAngle(deg: Float) {
         angleDeg = deg
         if (!hasUserDraggedBox) {
-            if (targetAspectRatio > 0f) applyTargetRatioBox() else snapBoxToPhotoOutline()
+            if (hasLockedResolution()) applyTargetRatioBox() else snapBoxToPhotoOutline()
         }
         invalidate()
-        notifyBoxSize()
+        if (!hasLockedResolution()) notifyBoxSize()
     }
 
     fun clearTargetBoxRatio() {
-        targetAspectRatio = 0f
+        targetAspectRatio = 0.0
+        lockedWidthPx = 0
+        lockedHeightPx = 0
         if (!hasUserDraggedBox) {
             snapBoxToPhotoOutline()
             invalidate()
@@ -177,41 +185,42 @@ class PhotoCropStageView @JvmOverloads constructor(
             clearTargetBoxRatio()
             return
         }
-        targetAspectRatio = (reqW.toDouble() / reqH.toDouble()).coerceIn(0.05, 20.0).toFloat()
+        lockedWidthPx = reqW
+        lockedHeightPx = reqH
+        targetAspectRatio = (reqW.toDouble() / reqH.toDouble()).coerceIn(0.01, 100.0)
+        hasUserDraggedBox = false
         if (width <= 0 || height <= 0) return
         if (!hasInitialized) initLayout(bmp)
         applyTargetRatioBox()
         invalidate()
     }
 
+    private fun fitBoxToRatio(ratio: Double, maxW: Float, maxH: Float): Pair<Float, Float> {
+        val safeRatio = ratio.coerceIn(0.01, 100.0)
+        var boxW = maxW
+        var boxH = (boxW / safeRatio).toFloat()
+        if (boxH > maxH) {
+            boxH = maxH
+            boxW = (boxH * safeRatio).toFloat()
+        }
+        if (boxW < minBoxSize && boxW * safeRatio <= maxH) {
+            boxW = minBoxSize
+            boxH = (boxW / safeRatio).toFloat()
+        }
+        if (boxH < minBoxSize && boxH / safeRatio <= maxW) {
+            boxH = minBoxSize
+            boxW = (boxH * safeRatio).toFloat()
+        }
+        return boxW.coerceAtLeast(1f) to boxH.coerceAtLeast(1f)
+    }
+
     private fun applyTargetRatioBox() {
-        val bmp = bitmap ?: return
-        val ratio = targetAspectRatio
-        if (ratio <= 0f || width <= 0 || height <= 0) return
+        bitmap ?: return
+        if (!hasLockedResolution() || width <= 0 || height <= 0) return
 
         val maxW = (width - pad * 2f).coerceAtLeast(minBoxSize)
         val maxH = (height - pad * 2f).coerceAtLeast(minBoxSize)
-
-        val dispW = bmp.width * baseScale
-        val dispH = bmp.height * baseScale
-        var newW = maxOf(dispW, dispH * ratio).coerceIn(minBoxSize, maxW)
-        var newH = newW / ratio
-        if (newH > maxH) {
-            newH = maxH
-            newW = newH * ratio
-        }
-        if (newW > maxW) {
-            newW = maxW
-            newH = newW / ratio
-        }
-        if (newW < minBoxSize) {
-            newW = minBoxSize
-            newH = safeClamp(newW / ratio, minBoxSize, maxH)
-        }
-        if (newH < minBoxSize) {
-            newH = minBoxSize
-            newW = safeClamp(newH * ratio, minBoxSize, maxW)
-        }
+        val (newW, newH) = fitBoxToRatio(targetAspectRatio, maxW, maxH)
 
         val cx = width / 2f
         val cy = height / 2f
@@ -219,6 +228,9 @@ class PhotoCropStageView @JvmOverloads constructor(
     }
 
     fun getCurrentCropPixelSize(): Pair<Int, Int> {
+        if (hasLockedResolution()) {
+            return Pair(lockedWidthPx, lockedHeightPx)
+        }
         val bmp = bitmap ?: return Pair(0, 0)
         val scaleRef = if (currentFitScale > 0f) currentFitScale else baseScale
         if (!hasInitialized || resizeRect.isEmpty || scaleRef <= 0f) {
@@ -242,8 +254,19 @@ class PhotoCropStageView @JvmOverloads constructor(
         }
 
         val (naturalW, naturalH) = getCurrentCropPixelSize()
-        val outW = if (exactOutW > 0) exactOutW.coerceIn(20, 4096) else naturalW.coerceIn(20, 4096)
-        val outH = if (exactOutH > 0) exactOutH.coerceIn(20, 4096) else naturalH.coerceIn(20, 4096)
+        val reqW = when {
+            exactOutW > 0 -> exactOutW
+            hasLockedResolution() -> lockedWidthPx
+            else -> naturalW
+        }
+        val reqH = when {
+            exactOutH > 0 -> exactOutH
+            hasLockedResolution() -> lockedHeightPx
+            else -> naturalH
+        }
+
+        val outW = reqW.coerceIn(1, 4096)
+        val outH = reqH.coerceIn(1, 4096)
 
         updatePhotoMatrix()
         val exportMatrix = Matrix(photoMatrix)
@@ -252,7 +275,7 @@ class PhotoCropStageView @JvmOverloads constructor(
         val sx = outW.toFloat() / activeRect.width().coerceAtLeast(1f)
         val sy = outH.toFloat() / activeRect.height().coerceAtLeast(1f)
 
-        if (exactOutW > 0 && exactOutH > 0) {
+        if (reqW > 0 && reqH > 0) {
             val uniform = maxOf(sx, sy)
             val drawnW = activeRect.width() * uniform
             val drawnH = activeRect.height() * uniform
@@ -297,7 +320,11 @@ class PhotoCropStageView @JvmOverloads constructor(
         currentFitScale = baseScale
         panX = 0f
         panY = 0f
-        snapBoxToPhotoOutline()
+        if (hasLockedResolution()) {
+            applyTargetRatioBox()
+        } else {
+            snapBoxToPhotoOutline()
+        }
         hasInitialized = true
     }
 
@@ -317,28 +344,35 @@ class PhotoCropStageView @JvmOverloads constructor(
         if (w <= 0 || h <= 0) return
         if (!hasInitialized) {
             initLayout(bmp)
-            notifyBoxSize()
+            if (!hasLockedResolution()) notifyBoxSize()
         } else {
-            val oldAvailW = (oldw - pad * 2f).coerceAtLeast(40f)
-            val oldAvailH = (oldh - pad * 2f).coerceAtLeast(40f)
             val newAvailW = (w - pad * 2f).coerceAtLeast(40f)
             val newAvailH = (h - pad * 2f).coerceAtLeast(40f)
             baseScale = minOf(newAvailW / bmp.width, newAvailH / bmp.height)
 
-            if (!hasUserDraggedBox) {
-                if (targetAspectRatio > 0f) {
-                    applyTargetRatioBox()
+            if (hasLockedResolution()) {
+                val (nw, nh) = fitBoxToRatio(targetAspectRatio, newAvailW, newAvailH)
+                val cx = if (hasUserDraggedBox && oldw > 0) {
+                    safeClamp(resizeRect.centerX() * (w.toFloat() / oldw), pad + nw / 2f, w - pad - nw / 2f)
                 } else {
-                    snapBoxToPhotoOutline()
+                    w / 2f
                 }
+                val cy = if (hasUserDraggedBox && oldh > 0) {
+                    safeClamp(resizeRect.centerY() * (h.toFloat() / oldh), pad + nh / 2f, h - pad - nh / 2f)
+                } else {
+                    h / 2f
+                }
+                resizeRect.set(cx - nw / 2f, cy - nh / 2f, cx + nw / 2f, cy + nh / 2f)
+            } else if (!hasUserDraggedBox) {
+                snapBoxToPhotoOutline()
             } else if (oldw > 0 && oldh > 0) {
+                val oldAvailW = (oldw - pad * 2f).coerceAtLeast(40f)
+                val oldAvailH = (oldh - pad * 2f).coerceAtLeast(40f)
                 val scaleFactor = minOf(newAvailW / oldAvailW, newAvailH / oldAvailH)
                 val relCx = (resizeRect.centerX() - oldw / 2f) * scaleFactor
                 val relCy = (resizeRect.centerY() - oldh / 2f) * scaleFactor
-                val maxW = newAvailW.coerceAtLeast(minBoxSize)
-                val maxH = newAvailH.coerceAtLeast(minBoxSize)
-                val cw = (resizeRect.width() * scaleFactor).coerceIn(minBoxSize, maxW)
-                val ch = (resizeRect.height() * scaleFactor).coerceIn(minBoxSize, maxH)
+                val cw = (resizeRect.width() * scaleFactor).coerceIn(minBoxSize, newAvailW)
+                val ch = (resizeRect.height() * scaleFactor).coerceIn(minBoxSize, newAvailH)
                 val cx = safeClamp(w / 2f + relCx, pad + cw / 2f, w - pad - cw / 2f)
                 val cy = safeClamp(h / 2f + relCy, pad + ch / 2f, h - pad - ch / 2f)
                 resizeRect.set(cx - cw / 2f, cy - ch / 2f, cx + cw / 2f, cy + ch / 2f)
@@ -426,7 +460,7 @@ class PhotoCropStageView @JvmOverloads constructor(
                     hasUserDraggedBox = true
                     resizeBox(activeHandle, dx, dy)
                     invalidate()
-                    notifyBoxSize()
+                    if (!hasLockedResolution()) notifyBoxSize()
                 } else if (isMovingBox && showResizeBox) {
                     hasUserDraggedBox = true
                     moveResizeBox(dx, dy)
@@ -490,7 +524,7 @@ class PhotoCropStageView @JvmOverloads constructor(
         val maxR = (width - pad).coerceAtLeast(pad + minBoxSize)
         val maxB = (height - pad).coerceAtLeast(pad + minBoxSize)
 
-        if (targetAspectRatio > 0f) {
+        if (hasLockedResolution()) {
             val ratio = targetAspectRatio
             if (handle in 0..3) {
                 val anchorX = if (handle == 0 || handle == 2) resizeRect.right else resizeRect.left
@@ -498,35 +532,26 @@ class PhotoCropStageView @JvmOverloads constructor(
                 val maxAvailW = if (handle == 0 || handle == 2) (anchorX - minL) else (maxR - anchorX)
                 val maxAvailH = if (handle == 0 || handle == 1) (anchorY - minT) else (maxB - anchorY)
 
-                val maxW = minOf(maxAvailW, maxAvailH * ratio).coerceAtLeast(minBoxSize)
                 val targetX = if (handle == 0 || handle == 2) resizeRect.left + dx else resizeRect.right + dx
-                var newW = abs(targetX - anchorX).coerceIn(minBoxSize, maxW)
-                var newH = newW / ratio
-                if (newH < minBoxSize) {
-                    newH = minBoxSize
-                    newW = (newH * ratio).coerceAtMost(maxW)
-                }
+                val reqW = abs(targetX - anchorX).coerceAtLeast(1f)
+                val (newW, newH) = fitBoxToRatio(ratio, minOf(reqW, maxAvailW), maxAvailH)
+
                 if (handle == 0 || handle == 2) resizeRect.left = anchorX - newW else resizeRect.right = anchorX + newW
                 if (handle == 0 || handle == 1) resizeRect.top = anchorY - newH else resizeRect.bottom = anchorY + newH
             } else {
-                // Edge drag keeps Width:Height ratio centered vertically/horizontally
                 val cx = resizeRect.centerX()
                 val cy = resizeRect.centerY()
-                val maxAvailW = minOf(cx - minL, maxR - cx) * 2f
-                val maxAvailH = minOf(cy - minT, maxB - cy) * 2f
-                val maxW = minOf(maxAvailW, maxAvailH * ratio).coerceAtLeast(minBoxSize)
+                val maxAvailW = (minOf(cx - minL, maxR - cx) * 2f).coerceAtLeast(1f)
+                val maxAvailH = (minOf(cy - minT, maxB - cy) * 2f).coerceAtLeast(1f)
 
-                var newW = if (handle == 6) resizeRect.width() - dx * 2f
-                else if (handle == 7) resizeRect.width() + dx * 2f
-                else if (handle == 4) (resizeRect.height() - dy * 2f) * ratio
-                else (resizeRect.height() + dy * 2f) * ratio
+                val desiredW = when (handle) {
+                    6 -> resizeRect.width() - dx * 2f
+                    7 -> resizeRect.width() + dx * 2f
+                    4 -> ((resizeRect.height() - dy * 2f) * ratio).toFloat()
+                    else -> ((resizeRect.height() + dy * 2f) * ratio).toFloat()
+                }.coerceAtLeast(1f)
 
-                newW = newW.coerceIn(minBoxSize, maxW)
-                var newH = newW / ratio
-                if (newH < minBoxSize) {
-                    newH = minBoxSize
-                    newW = (newH * ratio).coerceAtMost(maxW)
-                }
+                val (newW, newH) = fitBoxToRatio(ratio, minOf(desiredW, maxAvailW), maxAvailH)
                 resizeRect.set(cx - newW / 2f, cy - newH / 2f, cx + newW / 2f, cy + newH / 2f)
             }
             return
