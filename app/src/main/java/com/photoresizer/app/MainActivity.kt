@@ -143,7 +143,7 @@ class MainActivity : AppCompatActivity() {
     private var zoomStepDir = 0
     private val zoomRepeatRunnable = object : Runnable {
         override fun run() {
-            if (zoomStepDir != 0) {
+            if (zoomStepDir != 0 && !isFinishing && !isDestroyed) {
                 stepZoom(zoomStepDir)
                 mainHandler.postDelayed(this, 35)
             }
@@ -402,7 +402,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupHoldZoomButton(btn: View, stepDir: Int) {
-        btn.setOnTouchListener { _, event ->
+        btn.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     if (photoStage.hasPhoto()) {
@@ -411,13 +411,16 @@ class MainActivity : AppCompatActivity() {
                         mainHandler.removeCallbacks(zoomRepeatRunnable)
                         mainHandler.postDelayed(zoomRepeatRunnable, 200)
                     }
+                    true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     zoomStepDir = 0
                     mainHandler.removeCallbacks(zoomRepeatRunnable)
+                    v.performClick()
+                    true
                 }
+                else -> false
             }
-            true
         }
     }
 
@@ -580,7 +583,9 @@ class MainActivity : AppCompatActivity() {
             et.setOnFocusChangeListener { v, hasFocus ->
                 if (hasFocus) {
                     scrollControls.postDelayed({
-                        scrollControls.smoothScrollTo(0, v.bottom)
+                        if (!isFinishing && !isDestroyed) {
+                            scrollControls.smoothScrollTo(0, v.bottom)
+                        }
                     }, 180)
                 }
             }
@@ -845,10 +850,10 @@ class MainActivity : AppCompatActivity() {
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             val realW = bounds.outWidth
             val realH = bounds.outHeight
-            // Keep full crisp camera/gallery resolution up to 4096px!
             val bmp = decodeScaledBitmapFromUri(uri, 4096)
 
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 progressOverlay.visibility = View.GONE
                 if (bmp == null) {
                     Toast.makeText(this, "Could not load photo", Toast.LENGTH_SHORT).show()
@@ -914,6 +919,7 @@ class MainActivity : AppCompatActivity() {
                         rawFg
                     }
                     runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         progressOverlay.visibility = View.GONE
                         if (displayFg == null) {
                             Toast.makeText(this, "Subject not found", Toast.LENGTH_SHORT).show()
@@ -926,8 +932,10 @@ class MainActivity : AppCompatActivity() {
                 }.start()
             }
             .addOnFailureListener { e ->
-                progressOverlay.visibility = View.GONE
-                Toast.makeText(this, "Background Remove error: ${e.message}", Toast.LENGTH_LONG).show()
+                if (!isFinishing && !isDestroyed) {
+                    progressOverlay.visibility = View.GONE
+                    Toast.makeText(this, "Background Remove error: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
     }
 
@@ -1260,6 +1268,7 @@ class MainActivity : AppCompatActivity() {
                 canvas.drawBitmap(bgBmp, srcRect, dstRect, Paint(Paint.FILTER_BITMAP_FLAG))
                 canvas.drawBitmap(fg, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     bgEditedBitmap = out
                     bgPreviewImageView?.setImageBitmap(out)
                 }
@@ -1364,11 +1373,13 @@ class MainActivity : AppCompatActivity() {
                 val msg = "$format Saved!\n\nFile: $fileName\nSize: ${String.format("%.1f", finalKb)} KB\nResolution: ${sizedBitmap.width} × ${sizedBitmap.height} px\nDPI: $dpi"
 
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     progressOverlay.visibility = View.GONE
                     showSavedDialog(msg, savedUri, mimeType)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     progressOverlay.visibility = View.GONE
                     Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
                 }
@@ -1666,8 +1677,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        zoomStepDir = 0
         mainHandler.removeCallbacks(zoomRepeatRunnable)
         adView?.destroy()
         super.onDestroy()
     }
 }
+
