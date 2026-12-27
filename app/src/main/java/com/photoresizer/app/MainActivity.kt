@@ -179,11 +179,34 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private fun installCrashCatcher() {
+        val appCtx = applicationContext
+        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler(
+            Thread.UncaughtExceptionHandler { thread, throwable ->
+                val topFrame = throwable.stackTrace.firstOrNull()?.toString() ?: "unknown"
+                val shortErr = "${throwable.javaClass.simpleName}: ${throwable.message ?: ""} @ $topFrame"
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        Toast.makeText(appCtx, shortErr, Toast.LENGTH_LONG).show()
+                    } catch (_: Exception) {
+                    }
+                }
+                try {
+                    Thread.sleep(1200)
+                } catch (_: InterruptedException) {
+                }
+                defaultHandler?.uncaughtException(thread, throwable)
+            }
+        )
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
+        installCrashCatcher()
 
         val rootView = findViewById<View>(R.id.main)
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
@@ -1643,7 +1666,6 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("OK", null)
 
         if (uri != null && uri.scheme == "content") {
-            
             builder.setNeutralButton("Open") { _, _ ->
                 try {
                     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -1667,8 +1689,7 @@ class MainActivity : AppCompatActivity() {
         builder.show()
     }
 
-    override fun onPause() {setContentView(R.layout.activity_main)
-    
+    override fun onPause() {
         adView?.pause()
         super.onPause()
     }
@@ -1686,16 +1707,4 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            val topFrame = throwable.stackTrace.firstOrNull()?.toString() ?: "unknown"
-            val shortErr = "${throwable.javaClass.simpleName}: ${throwable.message ?: ""} @ $topFrame"
-            runOnUiThread {
-                try {
-                    Toast.makeText(applicationContext, shortErr, Toast.LENGTH_LONG).show()
-                } catch (_: Exception) {
-                }
-            }
-            Thread.sleep(1200)
-            defaultHandler?.uncaughtException(thread, throwable)
-        }
+
