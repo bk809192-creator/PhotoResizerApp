@@ -1643,6 +1643,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("OK", null)
 
         if (uri != null && uri.scheme == "content") {
+            
             builder.setNeutralButton("Open") { _, _ ->
                 try {
                     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -1666,7 +1667,8 @@ class MainActivity : AppCompatActivity() {
         builder.show()
     }
 
-    override fun onPause() {
+    override fun onPause() {setContentView(R.layout.activity_main)
+    
         adView?.pause()
         super.onPause()
     }
@@ -1684,3 +1686,16 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            val topFrame = throwable.stackTrace.firstOrNull()?.toString() ?: "unknown"
+            val shortErr = "${throwable.javaClass.simpleName}: ${throwable.message ?: ""} @ $topFrame"
+            runOnUiThread {
+                try {
+                    Toast.makeText(applicationContext, shortErr, Toast.LENGTH_LONG).show()
+                } catch (_: Exception) {
+                }
+            }
+            Thread.sleep(1200)
+            defaultHandler?.uncaughtException(thread, throwable)
+        }
