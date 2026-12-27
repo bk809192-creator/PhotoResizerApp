@@ -466,6 +466,7 @@ class MainActivity : AppCompatActivity() {
             tvAngleVal.text = "0°"
             tvZoomVal.text = "100%"
             photoStage.setPhoto(resultBmp, resetTransform = true)
+            originalSizeKb = estimateJpgKb(resultBmp, hasExactSize)
             updateLiveInfoBadge(resultBmp.width, resultBmp.height)
         }
 
@@ -478,6 +479,19 @@ class MainActivity : AppCompatActivity() {
         updateUnitChipColors()
     }
 
+        private fun estimateJpgKb(bmp: Bitmap, hasExactSize: Boolean): Double {
+        val opaque = ensureOpaqueWhite(bmp)
+        val targetKb = etTargetKb.text.toString().trim().toIntOrNull()
+        val bytes = if (targetKb != null) {
+            val maxBytes = maxOf(targetKb * 1024L, MIN_FILE_BYTES)
+            compressToJpgBytes(opaque, maxBytes, allowDownscale = !hasExactSize)
+        } else {
+            val baos = ByteArrayOutputStream()
+            opaque.compress(Bitmap.CompressFormat.JPEG, 95, baos)
+            baos.toByteArray()
+        }
+        return ensureMinJpgBytes(bytes, MIN_FILE_BYTES).size / 1024.0
+    }
     private fun applyCombinedRotation() {
         val total = currentTotalAngle()
         tvAngleVal.text = if (total % 1f == 0f) "${total.toInt()}°" else String.format(Locale.US, "%.1f°", total)
