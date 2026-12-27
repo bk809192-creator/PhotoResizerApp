@@ -83,6 +83,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var layoutPlaceholder: LinearLayout
     private lateinit var layoutZoomRotateBar: LinearLayout
     private lateinit var layoutCropResizePanel: LinearLayout
+    private lateinit var layoutSaveRow: LinearLayout
+    private lateinit var layoutCancelOkRow: LinearLayout
     private lateinit var scrollControls: ScrollView
     private lateinit var progressOverlay: FrameLayout
 
@@ -103,6 +105,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCaptureCameraEmpty: MaterialButton
     private lateinit var btnSaveJpg: TextView
     private lateinit var btnSavePdf: TextView
+    private lateinit var btnResizeCancel: TextView
+    private lateinit var btnResizeOk: TextView
 
     private lateinit var chipCropToggle: Chip
     private lateinit var chipPx: Chip
@@ -132,6 +136,10 @@ class MainActivity : AppCompatActivity() {
     private var sizeUnit = "px"
     private var suppressDimWatch = false
 
+    private var backupWidthText = ""
+    private var backupHeightText = ""
+    private var backupSizeUnit = "px"
+
     private var lang1Code = "en"
     private var lang2Code = "hi"
 
@@ -143,7 +151,7 @@ class MainActivity : AppCompatActivity() {
     private var zoomStepDir = 0
     private val zoomRepeatRunnable = object : Runnable {
         override fun run() {
-            if (zoomStepDir != 0 && !isFinishing && !isDestroyed) {
+            if (zoomStepDir != 0) {
                 stepZoom(zoomStepDir)
                 mainHandler.postDelayed(this, 35)
             }
@@ -179,34 +187,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-    private fun installCrashCatcher() {
-        val appCtx = applicationContext
-        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler(
-            Thread.UncaughtExceptionHandler { thread, throwable ->
-                val topFrame = throwable.stackTrace.firstOrNull()?.toString() ?: "unknown"
-                val shortErr = "${throwable.javaClass.simpleName}: ${throwable.message ?: ""} @ $topFrame"
-                Handler(Looper.getMainLooper()).post {
-                    try {
-                        Toast.makeText(appCtx, shortErr, Toast.LENGTH_LONG).show()
-                    } catch (_: Exception) {
-                    }
-                }
-                try {
-                    Thread.sleep(1200)
-                } catch (_: InterruptedException) {
-                }
-                defaultHandler?.uncaughtException(thread, throwable)
-            }
-        )
-    }
-
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
-        installCrashCatcher()
 
         val rootView = findViewById<View>(R.id.main)
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
@@ -234,6 +219,8 @@ class MainActivity : AppCompatActivity() {
         layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
         layoutZoomRotateBar = findViewById(R.id.layoutZoomRotateBar)
         layoutCropResizePanel = findViewById(R.id.layoutCropResizePanel)
+        layoutSaveRow = findViewById(R.id.layoutSaveRow)
+        layoutCancelOkRow = findViewById(R.id.layoutCancelOkRow)
         scrollControls = findViewById(R.id.scrollControls)
         progressOverlay = findViewById(R.id.progressOverlay)
 
@@ -256,6 +243,8 @@ class MainActivity : AppCompatActivity() {
         btnCaptureCameraEmpty = findViewById(R.id.btnCaptureCameraEmpty)
         btnSaveJpg = findViewById(R.id.btnSaveJpg)
         btnSavePdf = findViewById(R.id.btnSavePdf)
+        btnResizeCancel = findViewById(R.id.btnResizeCancel)
+        btnResizeOk = findViewById(R.id.btnResizeOk)
 
         chipCropToggle = findViewById(R.id.chipCropToggle)
         chipPx = findViewById(R.id.chipPx)
@@ -365,13 +354,15 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            isResizePanelOpen = !isResizePanelOpen
-            val vis = if (isResizePanelOpen) View.VISIBLE else View.GONE
-            layoutZoomRotateBar.visibility = vis
-            layoutCropResizePanel.visibility = vis
-            photoStage.setShowResizeBox(isResizePanelOpen)
-            updateUnitChipColors()
+            if (!isResizePanelOpen) {
+                openResizeMode()
+            } else {
+                cancelResizeMode()
+            }
         }
+
+        btnResizeCancel.setOnClickListener { cancelResizeMode() }
+        btnResizeOk.setOnClickListener { applyAndCloseResizeMode() }
 
         chipPx.setOnClickListener { switchSizeUnit("px") }
         chipCm.setOnClickListener { switchSizeUnit("cm") }
@@ -415,6 +406,78 @@ class MainActivity : AppCompatActivity() {
         btnSavePdf.setOnClickListener { checkAndSave("PDF") }
     }
 
+    private fun openResizeMode() {
+        backupWidthText = etWidth.text.toString()
+        backupHeightText = etHeight.text.toString()
+        backupSizeUnit = sizeUnit
+
+        isResizePanelOpen = true
+        layoutZoomRotateBar.visibility = View.VISIBLE
+        layoutCropResizePanel.visibility = View.VISIBLE
+        layoutSaveRow.visibility = View.GONE
+        layoutCancelOkRow.visibility = View.VISIBLE
+        photoStage.setShowResizeBox(true)
+        updateUnitChipColors()
+    }
+
+    private fun cancelResizeMode() {
+        isResizePanelOpen = false
+        sizeUnit = backupSizeUnit
+        suppressDimWatch = true
+        etWidth.setText(backupWidthText)
+        etHeight.setText(backupHeightText)
+        suppressDimWatch = false
+
+        base90Angle = 0f
+        fineSliderAngle = 0f
+        seekRotate.progress = 90
+        tvAngleVal.text = "0°"
+        tvZoomVal.text = "100%"
+
+        originalUprightBitmap?.let {
+            photoStage.setPhoto(it, resetTransform = true)
+            updateLiveInfoBadge(it.width, it.height)
+        }
+
+        layoutZoomRotateBar.visibility = View.GONE
+        layoutCropResizePanel.visibility = View.GONE
+        layoutCancelOkRow.visibility = View.GONE
+        layoutSaveRow.visibility = View.VISIBLE
+        photoStage.setShowResizeBox(false)
+        updateUnitChipColors()
+        applyDualLanguage()
+    }
+
+    private fun applyAndCloseResizeMode() {
+        val (reqW, reqH) = getTargetPixels()
+        val hasExactSize = (reqW > 0 && reqH > 0)
+        val resultBmp = photoStage.exportCroppedBitmap(
+            exactOutW = if (hasExactSize) reqW else 0,
+            exactOutH = if (hasExactSize) reqH else 0
+        )
+
+        if (resultBmp != null) {
+            originalUprightBitmap = resultBmp
+            originalWidthPx = resultBmp.width
+            originalHeightPx = resultBmp.height
+            base90Angle = 0f
+            fineSliderAngle = 0f
+            seekRotate.progress = 90
+            tvAngleVal.text = "0°"
+            tvZoomVal.text = "100%"
+            photoStage.setPhoto(resultBmp, resetTransform = true)
+            updateLiveInfoBadge(resultBmp.width, resultBmp.height)
+        }
+
+        isResizePanelOpen = false
+        layoutZoomRotateBar.visibility = View.GONE
+        layoutCropResizePanel.visibility = View.GONE
+        layoutCancelOkRow.visibility = View.GONE
+        layoutSaveRow.visibility = View.VISIBLE
+        photoStage.setShowResizeBox(false)
+        updateUnitChipColors()
+    }
+
     private fun applyCombinedRotation() {
         val total = currentTotalAngle()
         tvAngleVal.text = if (total % 1f == 0f) "${total.toInt()}°" else String.format(Locale.US, "%.1f°", total)
@@ -425,7 +488,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupHoldZoomButton(btn: View, stepDir: Int) {
-        btn.setOnTouchListener { v, event ->
+        btn.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     if (photoStage.hasPhoto()) {
@@ -434,16 +497,13 @@ class MainActivity : AppCompatActivity() {
                         mainHandler.removeCallbacks(zoomRepeatRunnable)
                         mainHandler.postDelayed(zoomRepeatRunnable, 200)
                     }
-                    true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     zoomStepDir = 0
                     mainHandler.removeCallbacks(zoomRepeatRunnable)
-                    v.performClick()
-                    true
                 }
-                else -> false
             }
+            true
         }
     }
 
@@ -606,9 +666,7 @@ class MainActivity : AppCompatActivity() {
             et.setOnFocusChangeListener { v, hasFocus ->
                 if (hasFocus) {
                     scrollControls.postDelayed({
-                        if (!isFinishing && !isDestroyed) {
-                            scrollControls.smoothScrollTo(0, v.bottom)
-                        }
+                        scrollControls.smoothScrollTo(0, v.bottom)
                     }, 180)
                 }
             }
@@ -663,6 +721,17 @@ class MainActivity : AppCompatActivity() {
         else -> "Resize"
     }
 
+    private fun okLabel(code: String): String = when (code) {
+        "hi" -> "ठीक है"
+        "mr" -> "ठीक आहे"
+        "bn" -> "ঠিক আছে"
+        "gu" -> "બરાબર"
+        "pa" -> "ਠੀਕ ਹੈ"
+        "es" -> "Aceptar"
+        "fr" -> "Valider"
+        else -> "OK"
+    }
+
     private fun applyDualLanguage() {
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
@@ -687,6 +756,8 @@ class MainActivity : AppCompatActivity() {
 
         btnSaveJpg.text = dualLine(s1.saveJpg, s2.saveJpg)
         btnSavePdf.text = dualLine(s1.savePdf, s2.savePdf)
+        btnResizeCancel.text = "✕ " + dualLine(s1.cancel, s2.cancel)
+        btnResizeOk.text = "✓ " + dualLine(okLabel(lang1Code), okLabel(lang2Code))
     }
 
     private fun showChooseLanguageDialog() {
@@ -876,7 +947,6 @@ class MainActivity : AppCompatActivity() {
             val bmp = decodeScaledBitmapFromUri(uri, 4096)
 
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
                 progressOverlay.visibility = View.GONE
                 if (bmp == null) {
                     Toast.makeText(this, "Could not load photo", Toast.LENGTH_SHORT).show()
@@ -892,6 +962,8 @@ class MainActivity : AppCompatActivity() {
                 isResizePanelOpen = false
                 layoutZoomRotateBar.visibility = View.GONE
                 layoutCropResizePanel.visibility = View.GONE
+                layoutCancelOkRow.visibility = View.GONE
+                layoutSaveRow.visibility = View.VISIBLE
                 seekRotate.progress = 90
                 tvAngleVal.text = "0°"
                 tvZoomVal.text = "100%"
@@ -942,7 +1014,6 @@ class MainActivity : AppCompatActivity() {
                         rawFg
                     }
                     runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
                         progressOverlay.visibility = View.GONE
                         if (displayFg == null) {
                             Toast.makeText(this, "Subject not found", Toast.LENGTH_SHORT).show()
@@ -955,10 +1026,8 @@ class MainActivity : AppCompatActivity() {
                 }.start()
             }
             .addOnFailureListener { e ->
-                if (!isFinishing && !isDestroyed) {
-                    progressOverlay.visibility = View.GONE
-                    Toast.makeText(this, "Background Remove error: ${e.message}", Toast.LENGTH_LONG).show()
-                }
+                progressOverlay.visibility = View.GONE
+                Toast.makeText(this, "Background Remove error: ${e.message}", Toast.LENGTH_LONG).show()
             }
     }
 
@@ -1291,7 +1360,6 @@ class MainActivity : AppCompatActivity() {
                 canvas.drawBitmap(bgBmp, srcRect, dstRect, Paint(Paint.FILTER_BITMAP_FLAG))
                 canvas.drawBitmap(fg, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
                 runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
                     bgEditedBitmap = out
                     bgPreviewImageView?.setImageBitmap(out)
                 }
@@ -1396,13 +1464,11 @@ class MainActivity : AppCompatActivity() {
                 val msg = "$format Saved!\n\nFile: $fileName\nSize: ${String.format("%.1f", finalKb)} KB\nResolution: ${sizedBitmap.width} × ${sizedBitmap.height} px\nDPI: $dpi"
 
                 runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
                     progressOverlay.visibility = View.GONE
                     showSavedDialog(msg, savedUri, mimeType)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
                     progressOverlay.visibility = View.GONE
                     Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
                 }
@@ -1700,11 +1766,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        zoomStepDir = 0
         mainHandler.removeCallbacks(zoomRepeatRunnable)
         adView?.destroy()
         super.onDestroy()
     }
 }
-
-
