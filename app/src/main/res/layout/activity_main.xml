@@ -130,33 +130,6 @@
                     android:textSize="11.5sp"
                     android:lineSpacingMultiplier="0.95" />
             </LinearLayout>
-            <LinearLayout
-                android:id="@+id/btnBgStudio"
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_weight="1.35"
-                android:background="@drawable/bg_3d_purple"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingHorizontal="6dp"
-                android:orientation="horizontal">
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:src="@drawable/ic_3d_magic" />
-                <TextView
-                    android:id="@+id/tvBtnBgStudio"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:gravity="center"
-                    android:maxLines="2"
-                    android:text="𝐁𝐚𝐜𝐤𝐠𝐫𝐨𝐮𝐧𝐝 𝐑𝐞𝐦𝐨𝐯𝐞&#10;बैकग्राउंड रिमूव"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp"
-                    android:lineSpacingMultiplier="0.95" />
-            </LinearLayout>
         </LinearLayout>
 
         <!-- Pure White Interactive Photo Stage -->
@@ -171,20 +144,6 @@
                 android:id="@+id/photoStage"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:visibility="gone" />
-            <TextView
-                android:id="@+id/tvLivePhotoInfo"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|end"
-                android:layout_margin="6dp"
-                android:background="#E6EFF6FF"
-                android:elevation="3dp"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="3dp"
-                android:textColor="#1E3A8A"
-                android:textSize="10.5sp"
-                android:textStyle="bold"
                 android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/layoutPlaceholder"
@@ -331,14 +290,61 @@
                 android:background="#FFFFFF">
 
                 <!-- Resize Toggle Button -->
+
+<LinearLayout
+ android:layout_width="match_parent"
+ android:layout_height="wrap_content"
+ android:gravity="center"
+ android:orientation="horizontal">
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipCropToggle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
                     android:text="📐 𝐑𝐞𝐬𝐢𝐳𝐞 / रिसाइज़"
                     android:textSize="12.5sp" />
-
+            <LinearLayout
+                android:id="@+id/btnBgStudio"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+    android:layout_marginStart="8dp"
+                android:background="@drawable/bg_3d_purple"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:orientation="horizontal">
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_3d_magic" />
+                <TextView
+                    android:id="@+id/tvBtnBgStudio"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:text="𝐁𝐚𝐜𝐤𝐠𝐫𝐨𝐮𝐧𝐝 𝐑𝐞𝐦𝐨𝐯𝐞&#10;बैकग्राउंड रिमूव"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp"
+                    android:lineSpacingMultiplier="0.95" />
+            </LinearLayout>
+</LinearLayout>
+            <TextView
+                android:id="@+id/tvLivePhotoInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="4dp"
+                android:background="#E6EFF6FF"
+                android:elevation="3dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:textColor="#1E3A8A"
+                android:textSize="10.5sp"
+ android:gravity="center"
+                android:textStyle="bold"
+                android:visibility="gone" />
                 <!-- Hidden Until Resize Button Is Clicked -->
                 <LinearLayout
                     android:id="@+id/layoutCropResizePanel"
