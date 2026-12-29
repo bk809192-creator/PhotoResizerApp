@@ -80,6 +80,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var photoStage: PhotoCropStageView
     private lateinit var tvLivePhotoInfo: TextView
+    private lateinit var tvLiveSizeInfo: TextView
     private lateinit var layoutPlaceholder: LinearLayout
     private lateinit var layoutZoomRotateBar: LinearLayout
     private lateinit var layoutCropResizePanel: LinearLayout
@@ -216,6 +217,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         photoStage = findViewById(R.id.photoStage)
         tvLivePhotoInfo = findViewById(R.id.tvLivePhotoInfo)
+        tvLiveSizeInfo = findViewById(R.id.tvLiveSizeInfo)
         layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
         layoutZoomRotateBar = findViewById(R.id.layoutZoomRotateBar)
         layoutCropResizePanel = findViewById(R.id.layoutCropResizePanel)
@@ -583,10 +585,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateLiveInfoBadge(boxW: Int, boxH: Int) {
         if (!photoStage.hasPhoto()) {
-            tvLivePhotoInfo.visibility = View.GONE
+                        tvLivePhotoInfo.visibility = View.GONE
+            tvLiveSizeInfo.visibility = View.GONE
             return
         }
         tvLivePhotoInfo.visibility = View.VISIBLE
+        tvLiveSizeInfo.visibility = View.VISIBLE
         val origKbStr = String.format(Locale.US, "%.0f", originalSizeKb)
         val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
         val unitText = when (sizeUnit) {
@@ -595,7 +599,8 @@ class MainActivity : AppCompatActivity() {
             "inch" -> String.format(Locale.US, "%.2f×%.2f in", boxW / dpi, boxH / dpi)
             else -> "${boxW}×${boxH} px"
         }
-        tvLivePhotoInfo.text = "Photo: ${originalWidthPx}×${originalHeightPx} px (${origKbStr} KB)\nSize: $unitText"
+                tvLivePhotoInfo.text = "Photo: ${originalWidthPx}×${originalHeightPx} px\n(${origKbStr} KB)"
+        tvLiveSizeInfo.text = "Size:\n$unitText"
     }
 
     private fun switchSizeUnit(newUnit: String) {
