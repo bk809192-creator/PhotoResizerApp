@@ -1841,3 +1841,10 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 }
+    override fun onDestroy() {
+        zoomStepDir = 0
+        mainHandler.removeCallbacks(zoomRepeatRunnable)
+        adView?.destroy()
+        super.onDestroy()
+    }
+}
