@@ -79,9 +79,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var photoStage: PhotoCropStageView
-    private lateinit var layoutPhotoMetaBar: LinearLayout
-    private lateinit var tvPhotoOrigInfo: TextView
-    private lateinit var tvTargetSizeInfo: TextView
+    private var layoutPhotoMetaBar: LinearLayout? = null
+    private var tvPhotoOrigInfo: TextView? = null
+    private var tvTargetSizeInfo: TextView? = null
 
     private lateinit var layoutPlaceholder: LinearLayout
     private lateinit var layoutZoomRotateBar: LinearLayout
@@ -239,11 +239,18 @@ class MainActivity : AppCompatActivity() {
         applyDualLanguage()
     }
 
+    private fun <T : View> findOptionalView(idName: String): T? {
+        val resId = resources.getIdentifier(idName, "id", packageName)
+        if (resId == 0) return null
+        @Suppress("UNCHECKED_CAST")
+        return findViewById<T>(resId)
+    }
+
     private fun bindViews() {
         photoStage = findViewById(R.id.photoStage)
-        layoutPhotoMetaBar = findViewById(R.id.layoutPhotoMetaBar)
-        tvPhotoOrigInfo = findViewById(R.id.tvPhotoOrigInfo)
-        tvTargetSizeInfo = findViewById(R.id.tvTargetSizeInfo)
+        layoutPhotoMetaBar = findOptionalView("layoutPhotoMetaBar")
+        tvPhotoOrigInfo = findOptionalView("tvPhotoOrigInfo")
+        tvTargetSizeInfo = findOptionalView("tvTargetSizeInfo")
 
         layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
         layoutZoomRotateBar = findViewById(R.id.layoutZoomRotateBar)
@@ -442,7 +449,7 @@ class MainActivity : AppCompatActivity() {
 
         isResizePanelOpen = true
         layoutZoomRotateBar.visibility = View.VISIBLE
-        layoutPhotoMetaBar.visibility = View.VISIBLE
+        layoutPhotoMetaBar?.visibility = View.VISIBLE
         layoutCropResizePanel.visibility = View.VISIBLE
         layoutSaveRow.visibility = View.GONE
         layoutCancelOkRow.visibility = View.VISIBLE
@@ -616,11 +623,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateLiveInfoBadge(boxW: Int, boxH: Int) {
+        val bar = layoutPhotoMetaBar ?: return
         if (!photoStage.hasPhoto()) {
-            layoutPhotoMetaBar.visibility = View.GONE
+            bar.visibility = View.GONE
             return
         }
-        layoutPhotoMetaBar.visibility = View.VISIBLE
+        bar.visibility = View.VISIBLE
         val origKbStr = String.format(Locale.US, "%.0f", originalSizeKb)
         val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
         val unitText = when (sizeUnit) {
@@ -629,10 +637,13 @@ class MainActivity : AppCompatActivity() {
             "inch" -> String.format(Locale.US, "%.2f×%.2f in", boxW / dpi, boxH / dpi)
             else -> "${boxW}×${boxH} px"
         }
-        tvPhotoOrigInfo.text = "Photo: ${originalWidthPx}×${originalHeightPx} px (${origKbStr} KB)"
-        tvTargetSizeInfo.text = "Size: $unitText"
+        tvPhotoOrigInfo?.text = "Photo: ${originalWidthPx}×${originalHeightPx} px (${origKbStr} KB)"
+        tvTargetSizeInfo?.text = "Size: $unitText"
     }
 
+    private fun switchSizeUnit(newUnit: String) {
+        val rawW = etWidth.text.toString().trim().toDoubleOrNull() ?: 0.0
+        val rawH = etHeight.text.toString
     private fun switchSizeUnit(newUnit: String) {
         val rawW = etWidth.text.toString().trim().toDoubleOrNull() ?: 0.0
         val rawH = etHeight.text.toString().trim().toDoubleOrNull() ?: 0.0
