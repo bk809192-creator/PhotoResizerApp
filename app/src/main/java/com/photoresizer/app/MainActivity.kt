@@ -71,19 +71,19 @@ import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
-    companion object {
+companion object {
         private const val MIN_FILE_KB = 11
         private const val MIN_FILE_BYTES = 11 * 1024L + 256L
         private const val MIN_ZOOM_PCT = 1
         private const val MAX_ZOOM_PCT = 500
     }
 
-    private lateinit var photoStage: PhotoCropStageView
+private lateinit var photoStage: PhotoCropStageView
     private var layoutPhotoMetaBar: LinearLayout? = null
     private var tvPhotoOrigInfo: TextView? = null
     private var tvTargetSizeInfo: TextView? = null
 
-    private lateinit var layoutPlaceholder: LinearLayout
+private lateinit var layoutPlaceholder: LinearLayout
     private lateinit var layoutZoomRotateBar: LinearLayout
     private lateinit var layoutCropResizePanel: LinearLayout
     private lateinit var layoutSaveRow: LinearLayout
@@ -91,7 +91,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scrollControls: ScrollView
     private lateinit var progressOverlay: FrameLayout
 
-    private lateinit var tvTitle: TextView
+private lateinit var tvTitle: TextView
     private lateinit var tvBtnGallery: TextView
     private lateinit var tvBtnCamera: TextView
     private lateinit var tvBtnBgStudio: TextView
@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvProgressMsg: TextView
     private lateinit var seekRotate: SeekBar
 
-    private lateinit var btnLangPick: MaterialButton
+private lateinit var btnLangPick: MaterialButton
     private lateinit var btnPickGalleryEmpty: MaterialButton
     private lateinit var btnCaptureCameraEmpty: MaterialButton
     private lateinit var btnSaveJpg: TextView
@@ -111,46 +111,46 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnResizeCancel: TextView
     private lateinit var btnResizeOk: TextView
 
-    private lateinit var chipCropToggle: Chip
+private lateinit var chipCropToggle: Chip
     private lateinit var chipPx: Chip
     private lateinit var chipCm: Chip
     private lateinit var chipMm: Chip
     private lateinit var chipInch: Chip
 
-    private lateinit var etWidth: EditText
+private lateinit var etWidth: EditText
     private lateinit var etHeight: EditText
     private lateinit var etDpi: EditText
     private lateinit var etTargetKb: EditText
 
-    private var adView: AdView? = null
+private var adView: AdView? = null
 
-    private var originalUprightBitmap: Bitmap? = null
+private var originalUprightBitmap: Bitmap? = null
     private var originalWidthPx = 0
     private var originalHeightPx = 0
     private var originalSizeKb = 0.0
 
-    private var fgRemovedBitmap: Bitmap? = null
+private var fgRemovedBitmap: Bitmap? = null
     private var bgPreviewImageView: ImageView? = null
     private var bgEditedBitmap: Bitmap? = null
 
-    private var base90Angle = 0f
+private var base90Angle = 0f
     private var fineSliderAngle = 0f
     private var isResizePanelOpen = false
     private var sizeUnit = "px"
     private var suppressDimWatch = false
 
-    private var backupWidthText = ""
+private var backupWidthText = ""
     private var backupHeightText = ""
     private var backupSizeUnit = "px"
 
-    private var lang1Code = "en"
+private var lang1Code = "en"
     private var lang2Code = "hi"
 
-    private var cameraImageUri: Uri? = null
+private var cameraImageUri: Uri? = null
     private var cameraPhotoFile: File? = null
     private var pendingSaveFormat: String? = null
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+private val mainHandler = Handler(Looper.getMainLooper())
     private var zoomStepDir = 0
     private val zoomRepeatRunnable = object : Runnable {
         override fun run() {
@@ -161,25 +161,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val prefs by lazy { getSharedPreferences("resizer_prefs", MODE_PRIVATE) }
+private val prefs by lazy { getSharedPreferences("resizer_prefs", MODE_PRIVATE) }
 
-    private val pickMediaLauncher =
+private val pickMediaLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) loadSelectedPhoto(uri, isCamera = false)
         }
 
-    private val pickBgPhotoLauncher =
+private val pickBgPhotoLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) applyCustomPhotoBackground(uri)
         }
 
-    private val takePictureLauncher =
+private val takePictureLauncher =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
             val uri = cameraImageUri
             if (success && uri != null) loadSelectedPhoto(uri, isCamera = true)
         }
 
-    private val requestStoragePermissionLauncher =
+private val requestStoragePermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             val fmt = pendingSaveFormat
             pendingSaveFormat = null
@@ -190,7 +190,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-    private fun installCrashCatcher() {
+private fun installCrashCatcher() {
         val appCtx = applicationContext
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler(
@@ -212,14 +212,14 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+@SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
         installCrashCatcher()
 
-        val rootView = findViewById<View>(R.id.main)
+val rootView = findViewById<View>(R.id.main)
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
@@ -227,10 +227,10 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        lang1Code = prefs.getString("lang1", "en") ?: "en"
+lang1Code = prefs.getString("lang1", "en") ?: "en"
         lang2Code = prefs.getString("lang2", "hi") ?: "hi"
 
-        bindViews()
+bindViews()
         styleHeaderAndSubBar()
         setupBannerAd()
         setupListeners()
@@ -239,20 +239,20 @@ class MainActivity : AppCompatActivity() {
         applyDualLanguage()
     }
 
-    private fun <T : View> findOptionalView(idName: String): T? {
+private fun <T : View> findOptionalView(idName: String): T? {
         val resId = resources.getIdentifier(idName, "id", packageName)
         if (resId == 0) return null
         @Suppress("UNCHECKED_CAST")
         return findViewById<T>(resId)
     }
 
-    private fun bindViews() {
+private fun bindViews() {
         photoStage = findViewById(R.id.photoStage)
         layoutPhotoMetaBar = findOptionalView("layoutPhotoMetaBar")
         tvPhotoOrigInfo = findOptionalView("tvPhotoOrigInfo")
         tvTargetSizeInfo = findOptionalView("tvTargetSizeInfo")
 
-        layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
+layoutPlaceholder = findViewById(R.id.layoutPlaceholder)
         layoutZoomRotateBar = findViewById(R.id.layoutZoomRotateBar)
         layoutCropResizePanel = findViewById(R.id.layoutCropResizePanel)
         layoutSaveRow = findViewById(R.id.layoutSaveRow)
@@ -260,7 +260,7 @@ class MainActivity : AppCompatActivity() {
         scrollControls = findViewById(R.id.scrollControls)
         progressOverlay = findViewById(R.id.progressOverlay)
 
-        tvTitle = findViewById(R.id.tvTitle)
+tvTitle = findViewById(R.id.tvTitle)
         tvBtnGallery = findViewById(R.id.tvBtnGallery)
         tvBtnCamera = findViewById(R.id.tvBtnCamera)
         tvBtnBgStudio = findViewById(R.id.tvBtnBgStudio)
@@ -274,7 +274,7 @@ class MainActivity : AppCompatActivity() {
         seekRotate.max = 180
         seekRotate.progress = 90
 
-        btnLangPick = findViewById(R.id.btnLangPick)
+btnLangPick = findViewById(R.id.btnLangPick)
         btnPickGalleryEmpty = findViewById(R.id.btnPickGalleryEmpty)
         btnCaptureCameraEmpty = findViewById(R.id.btnCaptureCameraEmpty)
         btnSaveJpg = findViewById(R.id.btnSaveJpg)
@@ -282,19 +282,19 @@ class MainActivity : AppCompatActivity() {
         btnResizeCancel = findViewById(R.id.btnResizeCancel)
         btnResizeOk = findViewById(R.id.btnResizeOk)
 
-        chipCropToggle = findViewById(R.id.chipCropToggle)
+chipCropToggle = findViewById(R.id.chipCropToggle)
         chipPx = findViewById(R.id.chipPx)
         chipCm = findViewById(R.id.chipCm)
         chipMm = findViewById(R.id.chipMm)
         chipInch = findViewById(R.id.chipInch)
 
-        etWidth = findViewById(R.id.etWidth)
+etWidth = findViewById(R.id.etWidth)
         etHeight = findViewById(R.id.etHeight)
         etDpi = findViewById(R.id.etDpi)
         etTargetKb = findViewById(R.id.etTargetKb)
     }
 
-    private fun styleHeaderAndSubBar() {
+private fun styleHeaderAndSubBar() {
         findViewById<View>(R.id.headerBar).background = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(Color.parseColor("#1E3A8A"), Color.parseColor("#2563EB"))
@@ -305,7 +305,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun setupBannerAd() {
+private fun setupBannerAd() {
         try {
             MobileAds.initialize(this) {}
             val adContainer = findViewById<FrameLayout>(R.id.adContainer)
@@ -319,14 +319,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun currentTotalAngle(): Float {
+private fun currentTotalAngle(): Float {
         var total = base90Angle + fineSliderAngle
         if (total > 180f) total -= 360f
         if (total < -180f) total += 360f
         return total
     }
 
-    private fun getActivePhotoAspectRatio(): Double {
+private fun getActivePhotoAspectRatio(): Double {
         if (originalWidthPx <= 0 || originalHeightPx <= 0) return 1.0
         val total = abs(currentTotalAngle().roundToInt()) % 180
         return if (total in 45..135) {
@@ -336,7 +336,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+@SuppressLint("ClickableViewAccessibility")
     private fun setupListeners() {
         findViewById<View>(R.id.btnGallery).setOnClickListener { openGallery() }
         btnPickGalleryEmpty.setOnClickListener { openGallery() }
@@ -344,9 +344,9 @@ class MainActivity : AppCompatActivity() {
         btnCaptureCameraEmpty.setOnClickListener { openCamera() }
         findViewById<View>(R.id.btnBgStudio).setOnClickListener { runBackgroundRemover() }
 
-        btnLangPick.setOnClickListener { showChooseLanguageDialog() }
+btnLangPick.setOnClickListener { showChooseLanguageDialog() }
 
-        photoStage.onZoomChanged = { pct ->
+photoStage.onZoomChanged = { pct ->
             tvZoomVal.text = "${pct}%"
         }
         photoStage.onCropBoxChanged = { pxW, pxH ->
@@ -358,13 +358,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        setupHoldZoomButton(findViewById(R.id.btnZoomIn), +1)
+setupHoldZoomButton(findViewById(R.id.btnZoomIn), +1)
         setupHoldZoomButton(findViewById(R.id.btnZoomOut), -1)
 
-        tvZoomVal.setOnClickListener { showCustomZoomDialog() }
+tvZoomVal.setOnClickListener { showCustomZoomDialog() }
         tvAngleVal.setOnClickListener { showCustomAngleDialog() }
 
-        seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
                     fineSliderAngle = (progress - 90) * 0.5f
@@ -372,11 +372,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
+override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        findViewById<View>(R.id.btnRotate90).setOnClickListener {
+findViewById<View>(R.id.btnRotate90).setOnClickListener {
             if (!photoStage.hasPhoto()) {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -385,7 +385,7 @@ class MainActivity : AppCompatActivity() {
             applyCombinedRotation()
         }
 
-        chipCropToggle.setOnClickListener {
+chipCropToggle.setOnClickListener {
             if (!photoStage.hasPhoto()) {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -397,15 +397,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnResizeCancel.setOnClickListener { cancelResizeMode() }
+btnResizeCancel.setOnClickListener { cancelResizeMode() }
         btnResizeOk.setOnClickListener { applyAndCloseResizeMode() }
 
-        chipPx.setOnClickListener { switchSizeUnit("px") }
+chipPx.setOnClickListener { switchSizeUnit("px") }
         chipCm.setOnClickListener { switchSizeUnit("cm") }
         chipMm.setOnClickListener { switchSizeUnit("mm") }
         chipInch.setOnClickListener { switchSizeUnit("inch") }
 
-        val dimWatcher = object : TextWatcher {
+val dimWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
@@ -424,7 +424,7 @@ class MainActivity : AppCompatActivity() {
         etWidth.addTextChangedListener(dimWatcher)
         etHeight.addTextChangedListener(dimWatcher)
 
-        etDpi.addTextChangedListener(object : TextWatcher {
+etDpi.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
@@ -438,16 +438,16 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        btnSaveJpg.setOnClickListener { checkAndSave("JPG") }
+btnSaveJpg.setOnClickListener { checkAndSave("JPG") }
         btnSavePdf.setOnClickListener { checkAndSave("PDF") }
     }
 
-    private fun openResizeMode() {
+private fun openResizeMode() {
         backupWidthText = etWidth.text.toString()
         backupHeightText = etHeight.text.toString()
         backupSizeUnit = sizeUnit
 
-        isResizePanelOpen = true
+isResizePanelOpen = true
         layoutZoomRotateBar.visibility = View.VISIBLE
         layoutPhotoMetaBar?.visibility = View.VISIBLE
         layoutCropResizePanel.visibility = View.VISIBLE
@@ -457,7 +457,7 @@ class MainActivity : AppCompatActivity() {
         updateUnitChipColors()
     }
 
-    private fun cancelResizeMode() {
+private fun cancelResizeMode() {
         isResizePanelOpen = false
         sizeUnit = backupSizeUnit
         suppressDimWatch = true
@@ -465,18 +465,18 @@ class MainActivity : AppCompatActivity() {
         etHeight.setText(backupHeightText)
         suppressDimWatch = false
 
-        base90Angle = 0f
+base90Angle = 0f
         fineSliderAngle = 0f
         seekRotate.progress = 90
         tvAngleVal.text = "0°"
         tvZoomVal.text = "100%"
 
-        originalUprightBitmap?.let {
+originalUprightBitmap?.let {
             photoStage.setPhoto(it, resetTransform = true)
             updateLiveInfoBadge(it.width, it.height)
         }
 
-        layoutZoomRotateBar.visibility = View.GONE
+layoutZoomRotateBar.visibility = View.GONE
         layoutCropResizePanel.visibility = View.GONE
         layoutCancelOkRow.visibility = View.GONE
         layoutSaveRow.visibility = View.VISIBLE
@@ -485,7 +485,7 @@ class MainActivity : AppCompatActivity() {
         applyDualLanguage()
     }
 
-    private fun applyAndCloseResizeMode() {
+private fun applyAndCloseResizeMode() {
         val (reqW, reqH) = getTargetPixels()
         val hasExactSize = (reqW > 0 && reqH > 0)
         val resultBmp = photoStage.exportCroppedBitmap(
@@ -493,7 +493,7 @@ class MainActivity : AppCompatActivity() {
             exactOutH = if (hasExactSize) reqH else 0
         )
 
-        if (resultBmp != null) {
+if (resultBmp != null) {
             originalUprightBitmap = resultBmp
             originalWidthPx = resultBmp.width
             originalHeightPx = resultBmp.height
@@ -507,7 +507,7 @@ class MainActivity : AppCompatActivity() {
             updateLiveInfoBadge(resultBmp.width, resultBmp.height)
         }
 
-        isResizePanelOpen = false
+isResizePanelOpen = false
         layoutZoomRotateBar.visibility = View.GONE
         layoutCropResizePanel.visibility = View.GONE
         layoutCancelOkRow.visibility = View.GONE
@@ -516,7 +516,7 @@ class MainActivity : AppCompatActivity() {
         updateUnitChipColors()
     }
 
-    private fun estimateJpgKb(bmp: Bitmap, hasExactSize: Boolean): Double {
+private fun estimateJpgKb(bmp: Bitmap, hasExactSize: Boolean): Double {
         val opaque = ensureOpaqueWhite(bmp)
         val targetKb = etTargetKb.text.toString().trim().toIntOrNull()
         val bytes = if (targetKb != null) {
@@ -530,7 +530,7 @@ class MainActivity : AppCompatActivity() {
         return ensureMinJpgBytes(bytes, MIN_FILE_BYTES).size / 1024.0
     }
 
-    private fun applyCombinedRotation() {
+private fun applyCombinedRotation() {
         val total = currentTotalAngle()
         tvAngleVal.text = if (total % 1f == 0f) "${total.toInt()}°" else String.format(Locale.US, "%.1f°", total)
         if (photoStage.hasPhoto()) {
@@ -538,7 +538,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+@SuppressLint("ClickableViewAccessibility")
     private fun setupHoldZoomButton(btn: View, stepDir: Int) {
         btn.setOnTouchListener { v, event ->
             when (event.actionMasked) {
@@ -562,13 +562,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun stepZoom(stepDir: Int) {
+private fun stepZoom(stepDir: Int) {
         val next = (photoStage.getZoomPercent() + stepDir).coerceIn(MIN_ZOOM_PCT, MAX_ZOOM_PCT)
         photoStage.setZoomPercent(next)
         tvZoomVal.text = "${next}%"
     }
 
-    private fun showCustomZoomDialog() {
+private fun showCustomZoomDialog() {
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
         val input = EditText(this).apply {
@@ -592,7 +592,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showCustomAngleDialog() {
+private fun showCustomAngleDialog() {
         if (!photoStage.hasPhoto()) return
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
@@ -622,7 +622,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun updateLiveInfoBadge(boxW: Int, boxH: Int) {
+private fun updateLiveInfoBadge(boxW: Int, boxH: Int) {
         val bar = layoutPhotoMetaBar ?: return
         if (!photoStage.hasPhoto()) {
             bar.visibility = View.GONE
@@ -641,19 +641,16 @@ class MainActivity : AppCompatActivity() {
         tvTargetSizeInfo?.text = "Size: $unitText"
     }
 
-    private fun switchSizeUnit(newUnit: String) {
-        val rawW = etWidth.text.toString().trim().toDoubleOrNull() ?: 0.0
-        val rawH = etHeight.text.toString
-    private fun switchSizeUnit(newUnit: String) {
+private fun switchSizeUnit(newUnit: String) {
         val rawW = etWidth.text.toString().trim().toDoubleOrNull() ?: 0.0
         val rawH = etHeight.text.toString().trim().toDoubleOrNull() ?: 0.0
         val oldUnit = sizeUnit
 
-        sizeUnit = newUnit
+sizeUnit = newUnit
         updateUnitChipColors()
         applyDualLanguage()
 
-        val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
+val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
         suppressDimWatch = true
         if (rawW > 0.0) {
             val pxW = toPixels(rawW, oldUnit, dpi)
@@ -665,34 +662,34 @@ class MainActivity : AppCompatActivity() {
         }
         suppressDimWatch = false
 
-        if (photoStage.hasPhoto()) {
+if (photoStage.hasPhoto()) {
             val typed = getTargetPixels()
             val (w, h) = if (typed.first > 0 && typed.second > 0) typed else photoStage.getCurrentCropPixelSize()
             updateLiveInfoBadge(w, h)
         }
     }
 
-    private fun toPixels(value: Double, unit: String, dpi: Double): Double = when (unit) {
+private fun toPixels(value: Double, unit: String, dpi: Double): Double = when (unit) {
         "cm" -> (value / 2.54) * dpi
         "mm" -> (value / 25.4) * dpi
         "inch" -> value * dpi
         else -> value
     }
 
-    private fun fromPixels(px: Double, unit: String, dpi: Double): String = when (unit) {
+private fun fromPixels(px: Double, unit: String, dpi: Double): String = when (unit) {
         "cm" -> String.format(Locale.US, "%.2f", (px / dpi) * 2.54)
         "mm" -> String.format(Locale.US, "%.1f", (px / dpi) * 25.4)
         "inch" -> String.format(Locale.US, "%.2f", px / dpi)
         else -> px.roundToInt().coerceAtLeast(1).toString()
     }
 
-    private fun updateUnitChipColors() {
+private fun updateUnitChipColors() {
         chipCropToggle.chipBackgroundColor = ColorStateList.valueOf(
             Color.parseColor(if (isResizePanelOpen) "#0D9488" else "#F1F5F9")
         )
         chipCropToggle.setTextColor(if (isResizePanelOpen) Color.WHITE else Color.parseColor("#0F172A"))
 
-        val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
+val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
         val inactiveBg = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
         val pairs = listOf(chipPx to "px", chipCm to "cm", chipMm to "mm", chipInch to "inch")
         for ((chip, u) in pairs) {
@@ -702,25 +699,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun getTargetPixels(): Pair<Int, Int> {
+private fun getTargetPixels(): Pair<Int, Int> {
         val wVal = etWidth.text.toString().trim().toDoubleOrNull() ?: 0.0
         val hVal = etHeight.text.toString().trim().toDoubleOrNull() ?: 0.0
         if (wVal <= 0.0 && hVal <= 0.0) return Pair(0, 0)
 
-        val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
+val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200).toDouble()
         val ratio = getActivePhotoAspectRatio()
 
-        val pxW = if (wVal > 0.0) toPixels(wVal, sizeUnit, dpi).roundToInt().coerceAtLeast(1) else 0
+val pxW = if (wVal > 0.0) toPixels(wVal, sizeUnit, dpi).roundToInt().coerceAtLeast(1) else 0
         val pxH = if (hVal > 0.0) toPixels(hVal, sizeUnit, dpi).roundToInt().coerceAtLeast(1) else 0
 
-        return when {
+return when {
             pxW > 0 && pxH > 0 -> Pair(pxW, pxH)
             pxW > 0 -> Pair(pxW, (pxW / ratio).roundToInt().coerceAtLeast(1))
             else -> Pair((pxH * ratio).roundToInt().coerceAtLeast(1), pxH)
         }
     }
 
-    private fun setupKeyboardScrollHelper() {
+private fun setupKeyboardScrollHelper() {
         val inputs = listOf(etWidth, etHeight, etDpi, etTargetKb)
         for (et in inputs) {
             et.setOnFocusChangeListener { v, hasFocus ->
@@ -735,7 +732,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun toBoldSerif(input: String): String {
+private fun toBoldSerif(input: String): String {
         val sb = StringBuilder(input.length * 2)
         for (ch in input) {
             when (ch) {
@@ -748,22 +745,22 @@ class MainActivity : AppCompatActivity() {
         return sb.toString()
     }
 
-    private fun stylePart(code: String, text: String): String =
+private fun stylePart(code: String, text: String): String =
         if (code == "en") toBoldSerif(text) else text
 
-    private fun dualLine(t1: String, t2: String): String {
+private fun dualLine(t1: String, t2: String): String {
         val s1 = stylePart(lang1Code, t1)
         val s2 = stylePart(lang2Code, t2)
-        return if (lang1Code == lang2Code || s1 == s2) s1 else "$s1\n$s2"
+        return if (lang1Code <mark> lang2Code || s1 </mark> s2) s1 else "$s1\n$s2"
     }
 
-    private fun dualSlash(t1: String, t2: String): String {
+private fun dualSlash(t1: String, t2: String): String {
         val s1 = stylePart(lang1Code, t1)
         val s2 = stylePart(lang2Code, t2)
-        return if (lang1Code == lang2Code || s1 == s2) s1 else "$s1 / $s2"
+        return if (lang1Code <mark> lang2Code || s1 </mark> s2) s1 else "$s1 / $s2"
     }
 
-    private fun resizeLabel(code: String): String = when (code) {
+private fun resizeLabel(code: String): String = when (code) {
         "hi" -> "रिसाइज़"
         "mr" -> "रीसाईझ"
         "bn" -> "রিসাইজ"
@@ -783,7 +780,7 @@ class MainActivity : AppCompatActivity() {
         else -> "Resize"
     }
 
-    private fun okLabel(code: String): String = when (code) {
+private fun okLabel(code: String): String = when (code) {
         "hi" -> "ठीक है"
         "mr" -> "ठीक आहे"
         "bn" -> "ঠিক আছে"
@@ -794,35 +791,35 @@ class MainActivity : AppCompatActivity() {
         else -> "OK"
     }
 
-    private fun applyDualLanguage() {
+private fun applyDualLanguage() {
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
 
-        btnLangPick.text = "🌐 ${toBoldSerif("Language")} ▾\n${toBoldSerif(lang1Code.uppercase())} + ${toBoldSerif(lang2Code.uppercase())}"
+btnLangPick.text = "🌐 ${toBoldSerif("Language")} ▾\n${toBoldSerif(lang1Code.uppercase())} + ${toBoldSerif(lang2Code.uppercase())}"
 
-        tvTitle.text = dualSlash(s1.appTitle, s2.appTitle)
+tvTitle.text = dualSlash(s1.appTitle, s2.appTitle)
         tvBtnGallery.text = dualLine(s1.gallery, s2.gallery)
         tvBtnCamera.text = dualLine(s1.camera, s2.camera)
         tvBtnBgStudio.text = dualLine(s1.bgRemove, s2.bgRemove)
 
-        tvUploadHint.text = dualLine(s1.photoUpload, s2.photoUpload)
+tvUploadHint.text = dualLine(s1.photoUpload, s2.photoUpload)
         btnPickGalleryEmpty.text = dualLine(s1.gallery, s2.gallery)
         btnCaptureCameraEmpty.text = dualLine(s1.camera, s2.camera)
 
-        chipCropToggle.text = "📐 " + dualSlash(resizeLabel(lang1Code), resizeLabel(lang2Code))
+chipCropToggle.text = "📐 " + dualSlash(resizeLabel(lang1Code), resizeLabel(lang2Code))
         etWidth.hint = dualSlash(s1.width, s2.width) + " ($sizeUnit)"
         etHeight.hint = dualSlash(s1.height, s2.height) + " ($sizeUnit)"
 
-        tvDpiLabel.text = dualLine(s1.dpi, s2.dpi)
+tvDpiLabel.text = dualLine(s1.dpi, s2.dpi)
         tvTargetKbLabel.text = dualLine(s1.kb, s2.kb)
 
-        btnSaveJpg.text = dualLine(s1.saveJpg, s2.saveJpg)
+btnSaveJpg.text = dualLine(s1.saveJpg, s2.saveJpg)
         btnSavePdf.text = dualLine(s1.savePdf, s2.savePdf)
         btnResizeCancel.text = "✕ " + dualLine(s1.cancel, s2.cancel)
         btnResizeOk.text = "✓ " + dualLine(okLabel(lang1Code), okLabel(lang2Code))
     }
 
-    private fun showChooseLanguageDialog() {
+private fun showChooseLanguageDialog() {
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
         val dp = resources.displayMetrics.density
@@ -831,12 +828,12 @@ class MainActivity : AppCompatActivity() {
             setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (6 * dp).toInt())
         }
 
-        val topRow = LinearLayout(this).apply {
+val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        var editingLeft = true
+var editingLeft = true
         val btnLeft = MaterialButton(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = (6 * dp).toInt()
@@ -855,7 +852,7 @@ class MainActivity : AppCompatActivity() {
         topRow.addView(btnRight)
         container.addView(topRow)
 
-        val searchInput = EditText(this).apply {
+val searchInput = EditText(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (42 * dp).toInt()).apply {
                 topMargin = (8 * dp).toInt()
             }
@@ -867,7 +864,7 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(searchInput)
 
-        val displayedLangs = AppLangs.all.toMutableList()
+val displayedLangs = AppLangs.all.toMutableList()
         val listAdapter = ArrayAdapter(
             this@MainActivity,
             android.R.layout.simple_list_item_single_choice,
@@ -882,20 +879,20 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(listView)
 
-        fun refreshTabs() {
+fun refreshTabs() {
             val n1 = AppLangs.all.firstOrNull { it.code == lang1Code }?.name ?: "English"
             val n2 = AppLangs.all.firstOrNull { it.code == lang2Code }?.name ?: "हिन्दी (Hindi)"
             btnLeft.text = n1
             btnRight.text = n2
 
-            val activeTint = ColorStateList.valueOf(Color.parseColor("#1E40AF"))
+val activeTint = ColorStateList.valueOf(Color.parseColor("#1E40AF"))
             val inactiveTint = ColorStateList.valueOf(Color.parseColor("#E2E8F0"))
             btnLeft.backgroundTintList = if (editingLeft) activeTint else inactiveTint
             btnLeft.setTextColor(if (editingLeft) Color.WHITE else Color.parseColor("#0F172A"))
             btnRight.backgroundTintList = if (!editingLeft) activeTint else inactiveTint
             btnRight.setTextColor(if (!editingLeft) Color.WHITE else Color.parseColor("#0F172A"))
 
-            val selCode = if (editingLeft) lang1Code else lang2Code
+val selCode = if (editingLeft) lang1Code else lang2Code
             val idx = displayedLangs.indexOfFirst { it.code == selCode }
             listView.clearChoices()
             if (idx >= 0) {
@@ -905,7 +902,7 @@ class MainActivity : AppCompatActivity() {
             listAdapter.notifyDataSetChanged()
         }
 
-        searchInput.addTextChangedListener(object : TextWatcher {
+searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
@@ -926,7 +923,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        btnLeft.setOnClickListener {
+btnLeft.setOnClickListener {
             editingLeft = true
             refreshTabs()
         }
@@ -935,13 +932,13 @@ class MainActivity : AppCompatActivity() {
             refreshTabs()
         }
 
-        val dialog = AlertDialog.Builder(this)
+val dialog = AlertDialog.Builder(this)
             .setTitle(dualSlash(s1.chooseLang, s2.chooseLang))
             .setView(container)
             .setPositiveButton("OK", null)
             .create()
 
-        listView.setOnItemClickListener { _, _, position, _ ->
+listView.setOnItemClickListener { _, _, position, _ ->
             if (position !in displayedLangs.indices) return@setOnItemClickListener
             val chosen = displayedLangs[position].code
             if (editingLeft) {
@@ -956,15 +953,15 @@ class MainActivity : AppCompatActivity() {
             dialog.setTitle(dualSlash(AppLangs.get(lang1Code).chooseLang, AppLangs.get(lang2Code).chooseLang))
         }
 
-        refreshTabs()
+refreshTabs()
         dialog.show()
     }
 
-    private fun openGallery() {
+private fun openGallery() {
         pickMediaLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
-    private fun openCamera() {
+private fun openCamera() {
         try {
             val photoFile = File(cacheDir, "cam_${System.currentTimeMillis()}.jpg")
             cameraPhotoFile = photoFile
@@ -976,7 +973,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun getFileSizeKb(uri: Uri, isCamera: Boolean): Double {
+private fun getFileSizeKb(uri: Uri, isCamera: Boolean): Double {
         if (isCamera) {
             val len = cameraPhotoFile?.length() ?: 0L
             if (len > 0) return len / 1024.0
@@ -997,7 +994,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadSelectedPhoto(uri: Uri, isCamera: Boolean) {
+private fun loadSelectedPhoto(uri: Uri, isCamera: Boolean) {
         tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
         progressOverlay.visibility = View.VISIBLE
         Thread {
@@ -1008,7 +1005,7 @@ class MainActivity : AppCompatActivity() {
             val realH = bounds.outHeight
             val bmp = decodeScaledBitmapFromUri(uri, 4096)
 
-            runOnUiThread {
+runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 progressOverlay.visibility = View.GONE
                 if (bmp == null) {
@@ -1020,7 +1017,7 @@ class MainActivity : AppCompatActivity() {
                 originalHeightPx = if (realH > 0) realH else bmp.height
                 originalSizeKb = if (kbSize > 0) kbSize else (bmp.byteCount / 1024.0)
 
-                base90Angle = 0f
+base90Angle = 0f
                 fineSliderAngle = 0f
                 isResizePanelOpen = false
                 layoutZoomRotateBar.visibility = View.GONE
@@ -1031,11 +1028,11 @@ class MainActivity : AppCompatActivity() {
                 tvAngleVal.text = "0°"
                 tvZoomVal.text = "100%"
 
-                layoutPlaceholder.visibility = View.GONE
+layoutPlaceholder.visibility = View.GONE
                 photoStage.visibility = View.VISIBLE
                 photoStage.setPhoto(bmp, resetTransform = true)
 
-                updateUnitChipColors()
+updateUnitChipColors()
                 val typed = getTargetPixels()
                 if (typed.first > 0 && typed.second > 0) {
                     photoStage.setTargetBoxRatio(typed.first, typed.second)
@@ -1047,7 +1044,7 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun runBackgroundRemover() {
+private fun runBackgroundRemover() {
         val src = originalUprightBitmap
         if (src == null) {
             Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
@@ -1056,7 +1053,7 @@ class MainActivity : AppCompatActivity() {
         tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).removingBg, AppLangs.get(lang2Code).removingBg)
         progressOverlay.visibility = View.VISIBLE
 
-        val angleToApply = currentTotalAngle()
+val angleToApply = currentTotalAngle()
         val inputBmp = scaleDownIfNeeded(src, 1600)
         val options = SubjectSegmenterOptions.Builder()
             .enableForegroundConfidenceMask()
@@ -1065,7 +1062,7 @@ class MainActivity : AppCompatActivity() {
         val segmenter = SubjectSegmentation.getClient(options)
         val inputImage = InputImage.fromBitmap(inputBmp, 0)
 
-        segmenter.process(inputImage)
+segmenter.process(inputImage)
             .addOnSuccessListener { result ->
                 Thread {
                     val rawFg = buildRefinedForeground(inputBmp, result.foregroundConfidenceMask)
@@ -1097,7 +1094,7 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
-    private fun buildRefinedForeground(src: Bitmap, mask: java.nio.FloatBuffer?): Bitmap? {
+private fun buildRefinedForeground(src: Bitmap, mask: java.nio.FloatBuffer?): Bitmap? {
         if (mask == null) return null
         return try {
             val w = src.width
@@ -1123,7 +1120,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun createCheckerboardBitmap(): Bitmap {
+private fun createCheckerboardBitmap(): Bitmap {
         val tile = 24
         val bmp = Bitmap.createBitmap(tile * 2, tile * 2, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -1136,7 +1133,7 @@ class MainActivity : AppCompatActivity() {
         return bmp
     }
 
-    private fun showVisualColorBgDialog(fg: Bitmap) {
+private fun showVisualColorBgDialog(fg: Bitmap) {
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
         val dp = resources.displayMetrics.density
@@ -1145,7 +1142,7 @@ class MainActivity : AppCompatActivity() {
             setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (6 * dp).toInt())
         }
 
-        val previewFrame = FrameLayout(this).apply {
+val previewFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (210 * dp).toInt())
         }
         val checkerView = View(this).apply {
@@ -1171,7 +1168,7 @@ class MainActivity : AppCompatActivity() {
         previewFrame.addView(preview)
         root.addView(previewFrame)
 
-        val row1 = LinearLayout(this).apply {
+val row1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, (10 * dp).toInt(), 0, (5 * dp).toInt())
@@ -1195,7 +1192,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(row1)
 
-        val row2 = LinearLayout(this).apply {
+val row2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, (3 * dp).toInt(), 0, (10 * dp).toInt())
@@ -1230,7 +1227,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(row2)
 
-        val btnRow = LinearLayout(this).apply {
+val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
@@ -1259,7 +1256,7 @@ class MainActivity : AppCompatActivity() {
         btnRow.addView(galleryBtn)
         root.addView(btnRow)
 
-        AlertDialog.Builder(this)
+AlertDialog.Builder(this)
             .setTitle(dualSlash(s1.bgRemove, s2.bgRemove))
             .setView(root)
             .setPositiveButton(dualSlash(s1.apply, s2.apply)) { _, _ ->
@@ -1279,7 +1276,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showCustomColorPickerDialog(fg: Bitmap, mainPreview: ImageView) {
+private fun showCustomColorPickerDialog(fg: Bitmap, mainPreview: ImageView) {
         val s1 = AppLangs.get(lang1Code)
         val s2 = AppLangs.get(lang2Code)
         val dp = resources.displayMetrics.density
@@ -1288,18 +1285,18 @@ class MainActivity : AppCompatActivity() {
             setPadding((18 * dp).toInt(), (14 * dp).toInt(), (18 * dp).toInt(), (6 * dp).toInt())
         }
 
-        val swatch = TextView(this).apply {
+val swatch = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (48 * dp).toInt())
             gravity = Gravity.CENTER
             textSize = 13f
         }
         layout.addView(swatch)
 
-        var hue = 210f
+var hue = 210f
         var sat = 0.8f
         var bri = 0.9f
 
-        fun updateSwatch(): Int {
+fun updateSwatch(): Int {
             val c = Color.HSVToColor(floatArrayOf(hue, sat, bri))
             swatch.background = GradientDrawable().apply {
                 setColor(c)
@@ -1311,7 +1308,7 @@ class MainActivity : AppCompatActivity() {
             return c
         }
 
-        val lblHue = TextView(this).apply {
+val lblHue = TextView(this).apply {
             text = "Color (Hue)"
             setPadding(0, (10 * dp).toInt(), 0, (2 * dp).toInt())
         }
@@ -1343,7 +1340,7 @@ class MainActivity : AppCompatActivity() {
             progress = (bri * 100).toInt()
         }
 
-        val listener = object : SeekBar.OnSeekBarChangeListener {
+val listener = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                 hue = seekHue.progress.toFloat()
                 sat = seekSat.progress / 100f
@@ -1357,7 +1354,7 @@ class MainActivity : AppCompatActivity() {
         seekSat.setOnSeekBarChangeListener(listener)
         seekBri.setOnSeekBarChangeListener(listener)
 
-        layout.addView(lblHue)
+layout.addView(lblHue)
         layout.addView(seekHue)
         layout.addView(lblSat)
         layout.addView(seekSat)
@@ -1365,7 +1362,7 @@ class MainActivity : AppCompatActivity() {
         layout.addView(seekBri)
         updateSwatch()
 
-        AlertDialog.Builder(this)
+AlertDialog.Builder(this)
             .setTitle("🎨 " + toBoldSerif("Custom Color"))
             .setView(layout)
             .setPositiveButton(dualSlash(s1.apply, s2.apply)) { _, _ ->
@@ -1378,7 +1375,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun makeColorBox(
+private fun makeColorBox(
         dp: Float,
         solidColor: Int?,
         gradStart: Int?,
@@ -1414,7 +1411,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyCustomPhotoBackground(uri: Uri) {
+private fun applyCustomPhotoBackground(uri: Uri) {
         val fg = fgRemovedBitmap ?: return
         Thread {
             val bgBmp = decodeScaledBitmapFromUri(uri, 1600)
@@ -1434,7 +1431,7 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun compositeSolid(fg: Bitmap, color: Int): Bitmap {
+private fun compositeSolid(fg: Bitmap, color: Int): Bitmap {
         val out = Bitmap.createBitmap(fg.width, fg.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawColor(color)
@@ -1442,7 +1439,7 @@ class MainActivity : AppCompatActivity() {
         return out
     }
 
-    private fun compositeGradient(fg: Bitmap, startColor: Int, endColor: Int): Bitmap {
+private fun compositeGradient(fg: Bitmap, startColor: Int, endColor: Int): Bitmap {
         val out = Bitmap.createBitmap(fg.width, fg.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint().apply {
@@ -1453,7 +1450,7 @@ class MainActivity : AppCompatActivity() {
         return out
     }
 
-    private fun checkAndSave(format: String) {
+private fun checkAndSave(format: String) {
         if (!photoStage.hasPhoto()) {
             Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
             return
@@ -1477,7 +1474,7 @@ class MainActivity : AppCompatActivity() {
         startResizeAndSave(format)
     }
 
-    private fun startResizeAndSave(format: String) {
+private fun startResizeAndSave(format: String) {
         val (reqW, reqH) = getTargetPixels()
         val hasExactSize = (reqW > 0 && reqH > 0)
         val sizedBitmap = photoStage.exportCroppedBitmap(
@@ -1489,23 +1486,23 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val kbStr = etTargetKb.text.toString().trim()
+val kbStr = etTargetKb.text.toString().trim()
         val hasTargetKb = kbStr.isNotEmpty()
         val targetKb = if (hasTargetKb) (kbStr.toIntOrNull() ?: 50).coerceAtLeast(MIN_FILE_KB) else 0
         val targetBytes = if (hasTargetKb) maxOf(targetKb * 1024L, MIN_FILE_BYTES) else Long.MAX_VALUE
         val dpi = (etDpi.text.toString().trim().toIntOrNull() ?: 300).coerceIn(72, 1200)
 
-        tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
+tvProgressMsg.text = dualLine(AppLangs.get(lang1Code).processing, AppLangs.get(lang2Code).processing)
         progressOverlay.visibility = View.VISIBLE
 
-        Thread {
+Thread {
             try {
                 val outBytes: ByteArray
                 val mimeType: String
                 val savedUri: Uri?
                 val fileName: String
 
-                if (format == "JPG") {
+if (format == "JPG") {
                     val opaque = ensureOpaqueWhite(sizedBitmap)
                     val rawJpg = if (hasTargetKb) {
                         compressToJpgBytes(opaque, targetBytes, allowDownscale = !hasExactSize)
@@ -1527,10 +1524,10 @@ class MainActivity : AppCompatActivity() {
                     savedUri = saveBytesToDownloads(fileName, mimeType, outBytes)
                 }
 
-                val finalKb = outBytes.size / 1024.0
+val finalKb = outBytes.size / 1024.0
                 val msg = "$format Saved!\n\nFile: $fileName\nSize: ${String.format("%.1f", finalKb)} KB\nResolution: ${sizedBitmap.width} × ${sizedBitmap.height} px\nDPI: $dpi"
 
-                runOnUiThread {
+runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     progressOverlay.visibility = View.GONE
                     showSavedDialog(msg, savedUri, mimeType)
@@ -1545,7 +1542,7 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun ensureOpaqueWhite(bmp: Bitmap): Bitmap {
+private fun ensureOpaqueWhite(bmp: Bitmap): Bitmap {
         if (!bmp.hasAlpha()) return bmp
         val out = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -1554,7 +1551,7 @@ class MainActivity : AppCompatActivity() {
         return out
     }
 
-    private fun compressToJpgBytes(bitmap: Bitmap, maxBytes: Long, allowDownscale: Boolean): ByteArray {
+private fun compressToJpgBytes(bitmap: Bitmap, maxBytes: Long, allowDownscale: Boolean): ByteArray {
         val safeMax = maxOf(maxBytes, MIN_FILE_BYTES)
         var current = bitmap
         var best = ByteArray(0)
@@ -1588,19 +1585,19 @@ class MainActivity : AppCompatActivity() {
             if (best.size <= safeMax || !allowDownscale) return best
             val nw = (current.width * 0.8f).toInt().coerceAtLeast(60)
             val nh = (current.height * 0.8f).toInt().coerceAtLeast(60)
-            if (nw == current.width && nh == current.height) break
+            if (nw <mark> current.width && nh </mark> current.height) break
             current = Bitmap.createScaledBitmap(current, nw, nh, true)
         }
         return best
     }
 
-    private fun ensureMinJpgBytes(jpgBytes: ByteArray, minBytes: Long): ByteArray {
+private fun ensureMinJpgBytes(jpgBytes: ByteArray, minBytes: Long): ByteArray {
         if (jpgBytes.size >= minBytes || jpgBytes.size < 20) return jpgBytes
         val needed = (minBytes - jpgBytes.size).toInt()
         val payloadLen = (needed - 4).coerceAtLeast(16)
         val segLen = payloadLen + 2
 
-        var insertPos = 2
+var insertPos = 2
         while (insertPos + 4 < jpgBytes.size &&
             jpgBytes[insertPos] == 0xFF.toByte() &&
             (jpgBytes[insertPos + 1].toInt() and 0xF0) == 0xE0
@@ -1611,7 +1608,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (insertPos >= jpgBytes.size) insertPos = 2
 
-        val out = ByteArrayOutputStream(jpgBytes.size + payloadLen + 4)
+val out = ByteArrayOutputStream(jpgBytes.size + payloadLen + 4)
         out.write(jpgBytes, 0, insertPos)
         out.write(0xFF)
         out.write(0xFE)
@@ -1623,12 +1620,12 @@ class MainActivity : AppCompatActivity() {
         return out.toByteArray()
     }
 
-    private fun applyDpiToJpg(jpgBytes: ByteArray, dpi: Int, maxBytes: Long): ByteArray {
+private fun applyDpiToJpg(jpgBytes: ByteArray, dpi: Int, maxBytes: Long): ByteArray {
         val patched = jpgBytes.copyOf()
         if (patched.size > 18 &&
-            patched[0] == 0xFF.toByte() && patched[1] == 0xD8.toByte() &&
-            patched[2] == 0xFF.toByte() && patched[3] == 0xE0.toByte() &&
-            patched[6] == 'J'.code.toByte() && patched[7] == 'F'.code.toByte()
+            patched[0] <mark> 0xFF.toByte() && patched[1] </mark> 0xD8.toByte() &&
+            patched[2] <mark> 0xFF.toByte() && patched[3] </mark> 0xE0.toByte() &&
+            patched[6] <mark> 'J'.code.toByte() && patched[7] </mark> 'F'.code.toByte()
         ) {
             patched[13] = 1
             patched[14] = ((dpi shr 8) and 0xFF).toByte()
@@ -1652,14 +1649,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun compressToPdfBytes(bitmap: Bitmap, maxBytes: Long, dpi: Int, allowDownscale: Boolean): ByteArray {
+private fun compressToPdfBytes(bitmap: Bitmap, maxBytes: Long, dpi: Int, allowDownscale: Boolean): ByteArray {
         val safeMax = maxOf(maxBytes, MIN_FILE_BYTES)
         var current = scaleDownIfNeeded(bitmap, 2400)
         val pageW = ((bitmap.width * 72f) / dpi).toInt().coerceIn(200, 1200)
         val pageH = ((pageW.toFloat() * bitmap.height) / bitmap.width).toInt().coerceAtLeast(100)
         var lastBytes = ByteArray(0)
 
-        for (step in 0..12) {
+for (step in 0..12) {
             val bytes = buildPdfFromBitmap(current, pageW, pageH)
             if (bytes.size < MIN_FILE_BYTES && lastBytes.size >= MIN_FILE_BYTES) {
                 return lastBytes
@@ -1680,13 +1677,13 @@ class MainActivity : AppCompatActivity() {
             if (!allowDownscale && safeMax == Long.MAX_VALUE) break
             val nw = (current.width * 0.78f).toInt().coerceAtLeast(60)
             val nh = (current.height * 0.78f).toInt().coerceAtLeast(60)
-            if (nw == current.width && nh == current.height) break
+            if (nw <mark> current.width && nh </mark> current.height) break
             current = Bitmap.createScaledBitmap(current, nw, nh, true)
         }
         return lastBytes
     }
 
-    private fun buildPdfFromBitmap(bmp: Bitmap, pageW: Int, pageH: Int): ByteArray {
+private fun buildPdfFromBitmap(bmp: Bitmap, pageW: Int, pageH: Int): ByteArray {
         val doc = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, 1).create()
         val page = doc.startPage(pageInfo)
@@ -1698,7 +1695,7 @@ class MainActivity : AppCompatActivity() {
         return baos.toByteArray()
     }
 
-    private fun decodeScaledBitmapFromUri(uri: Uri, maxDim: Int): Bitmap? {
+private fun decodeScaledBitmapFromUri(uri: Uri, maxDim: Int): Bitmap? {
         return try {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
@@ -1711,7 +1708,7 @@ class MainActivity : AppCompatActivity() {
                 BitmapFactory.decodeStream(it, null, decodeOpts)
             } ?: return null
 
-            val exifRot = try {
+val exifRot = try {
                 contentResolver.openInputStream(uri)?.use { stream ->
                     when (ExifInterface(stream).getAttributeInt(
                         ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
@@ -1724,7 +1721,7 @@ class MainActivity : AppCompatActivity() {
                 } ?: 0f
             } catch (_: Exception) { 0f }
 
-            if (exifRot != 0f) {
+if (exifRot != 0f) {
                 val m = Matrix().apply { postRotate(exifRot) }
                 Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
             } else {
@@ -1735,7 +1732,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun scaleDownIfNeeded(bmp: Bitmap, maxDim: Int): Bitmap {
+private fun scaleDownIfNeeded(bmp: Bitmap, maxDim: Int): Bitmap {
         if (bmp.width <= maxDim && bmp.height <= maxDim) return bmp
         val ratio = maxDim.toFloat() / maxOf(bmp.width, bmp.height)
         return Bitmap.createScaledBitmap(
@@ -1746,7 +1743,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun saveBytesToPictures(fileName: String, mimeType: String, bytes: ByteArray): Uri? {
+private fun saveBytesToPictures(fileName: String, mimeType: String, bytes: ByteArray): Uri? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
@@ -1770,7 +1767,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveBytesToDownloads(fileName: String, mimeType: String, bytes: ByteArray): Uri? {
+private fun saveBytesToDownloads(fileName: String, mimeType: String, bytes: ByteArray): Uri? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -1794,13 +1791,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showSavedDialog(message: String, uri: Uri?, mimeType: String) {
+private fun showSavedDialog(message: String, uri: Uri?, mimeType: String) {
         val builder = AlertDialog.Builder(this)
             .setTitle("Saved Successfully!")
             .setMessage(message)
             .setPositiveButton("OK", null)
 
-        if (uri != null && uri.scheme == "content") {
+if (uri != null && uri.scheme == "content") {
             builder.setNeutralButton("Open") { _, _ ->
                 try {
                     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -1824,24 +1821,17 @@ class MainActivity : AppCompatActivity() {
         builder.show()
     }
 
-    override fun onPause() {
+override fun onPause() {
         adView?.pause()
         super.onPause()
     }
 
-    override fun onResume() {
+override fun onResume() {
         super.onResume()
         adView?.resume()
     }
 
-    override fun onDestroy() {
-        zoomStepDir = 0
-        mainHandler.removeCallbacks(zoomRepeatRunnable)
-        adView?.destroy()
-        super.onDestroy()
-    }
-}
-    override fun onDestroy() {
+override fun onDestroy() {
         zoomStepDir = 0
         mainHandler.removeCallbacks(zoomRepeatRunnable)
         adView?.destroy()
