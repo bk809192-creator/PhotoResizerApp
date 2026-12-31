@@ -111,7 +111,7 @@ private lateinit var btnLangPick: MaterialButton
     private lateinit var btnResizeCancel: TextView
     private lateinit var btnResizeOk: TextView
 
-private lateinit var chipCropToggle: Chip
+    private lateinit var chipCropToggle: TextView
     private lateinit var chipPx: Chip
     private lateinit var chipCm: Chip
     private lateinit var chipMm: Chip
