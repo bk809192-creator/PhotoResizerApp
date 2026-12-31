@@ -296,12 +296,20 @@
  android:layout_height="wrap_content"
  android:gravity="center"
  android:orientation="horizontal">
-                <com.google.android.material.chip.Chip
+                                <TextView
                     android:id="@+id/chipCropToggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="📐 𝐑𝐞𝐬𝐢𝐳𝐞 / रिसाइज़"
-                    android:textSize="12.5sp" />
+                    android:layout_width="132dp"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_3d_teal"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="6dp"
+                    android:text="📐 Resize / रिसाइज़"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+
             <LinearLayout
                 android:id="@+id/btnBgStudio"
                 android:layout_width="132dp"
