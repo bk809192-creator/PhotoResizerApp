@@ -684,12 +684,11 @@ private fun fromPixels(px: Double, unit: String, dpi: Double): String = when (un
     }
 
 private fun updateUnitChipColors() {
-                chipCropToggle.setBackgroundResource(
-            if (isResizePanelOpen) R.drawable.bg_btn_green_3d else R.drawable.bg_btn_gray_3d
+                        chipCropToggle.setBackgroundResource(
+            if (isResizePanelOpen) R.drawable.bg_3d_aqua_green else R.drawable.bg_3d_dusty_pink
         )
-
+        chipCropToggle.setTextColor(Color.WHITE)
         
-        chipCropToggle.setTextColor(if (isResizePanelOpen) Color.WHITE else Color.parseColor("#0F172A"))
 
 val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
         val inactiveBg = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
