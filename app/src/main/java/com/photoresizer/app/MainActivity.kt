@@ -690,13 +690,13 @@ private fun updateUnitChipColors() {
         chipCropToggle.setTextColor(Color.WHITE)
         
 
-val activeBg = ColorStateList.valueOf(Color.parseColor("#2563EB"))
-        val inactiveBg = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
+val activeBg = ColorStateList.valueOf(Color.parseColor("#12B8A6"))
+        val inactiveBg = ColorStateList.valueOf(Color.parseColor("#D98C9B"))
         val pairs = listOf(chipPx to "px", chipCm to "cm", chipMm to "mm", chipInch to "inch")
         for ((chip, u) in pairs) {
             val active = (sizeUnit == u)
             chip.chipBackgroundColor = if (active) activeBg else inactiveBg
-            chip.setTextColor(if (active) Color.WHITE else Color.parseColor("#0F172A"))
+            chip.setTextColor(Color.WHITE) 
         }
     }
 
