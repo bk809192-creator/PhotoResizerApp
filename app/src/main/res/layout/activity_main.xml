@@ -315,7 +315,7 @@
                 android:layout_width="132dp"
                 android:layout_height="32dp"
     android:layout_marginStart="8dp"
-                android:background="@drawable/bg_3d_dusty_pink
+                android:background="@drawable/bg_3d_dusty_pink"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
