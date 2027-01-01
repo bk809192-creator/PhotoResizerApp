@@ -300,7 +300,7 @@
                     android:id="@+id/chipCropToggle"
                     android:layout_width="132dp"
                     android:layout_height="32dp"
-                    android:background="@drawable/bg_3d_aqua_green
+                    android:background="@drawable/bg_3d_aqua_green"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
