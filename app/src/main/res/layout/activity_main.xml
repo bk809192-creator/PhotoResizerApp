@@ -242,23 +242,42 @@
                 android:textColor="#FFFFFF"
                 android:textSize="17sp"
                 android:textStyle="bold" />
+            <ImageButton
+                android:id="@+id/btnRotateUp"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="10dp"
+                android:background="@drawable/bg_3d_dusty_pink_square"
+                android:contentDescription="Rotate +1 degree"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_arrow_up_black_white" />
+
             <TextView
                 android:id="@+id/tvAngleVal"
-                android:layout_width="46dp"
+                android:layout_width="44dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
                 android:gravity="center"
                 android:text="0°"
                 android:textColor="#FFFFFF"
-                android:textSize="12.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
-            <SeekBar
-                android:id="@+id/seekRotate"
+
+            <ImageButton
+                android:id="@+id/btnRotateDown"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_3d_dusty_pink_square"
+                android:contentDescription="Rotate -1 degree"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_arrow_down_black_white" />
+
+            <View
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:max="180"
-                android:progress="90" />
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
             <TextView
                 android:id="@+id/btnRotate90"
                 android:layout_width="38dp"
