@@ -101,7 +101,6 @@ private lateinit var tvTitle: TextView
     private lateinit var tvDpiLabel: TextView
     private lateinit var tvTargetKbLabel: TextView
     private lateinit var tvProgressMsg: TextView
-    private lateinit var seekRotate: SeekBar
 
 private lateinit var btnLangPick: MaterialButton
     private lateinit var btnPickGalleryEmpty: MaterialButton
@@ -270,9 +269,6 @@ tvTitle = findViewById(R.id.tvTitle)
         tvDpiLabel = findViewById(R.id.tvDpiLabel)
         tvTargetKbLabel = findViewById(R.id.tvTargetKbLabel)
         tvProgressMsg = findViewById(R.id.tvProgressMsg)
-        seekRotate = findViewById(R.id.seekRotate)
-        seekRotate.max = 180
-        seekRotate.progress = 90
 
 btnLangPick = findViewById(R.id.btnLangPick)
         btnPickGalleryEmpty = findViewById(R.id.btnPickGalleryEmpty)
@@ -364,18 +360,17 @@ setupHoldZoomButton(findViewById(R.id.btnZoomIn), +1)
 tvZoomVal.setOnClickListener { showCustomZoomDialog() }
         tvAngleVal.setOnClickListener { showCustomAngleDialog() }
 
-seekRotate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    fineSliderAngle = (progress - 90) * 0.5f
-                    applyCombinedRotation()
-                }
-            }
-
-override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-
+     findViewById<View>(R.id.btnRotateUp).setOnClickListener {
+         if (!photoStage.hasPhoto()) return@setOnClickListener
+         fineSliderAngle = (fineSliderAngle + 1f).coerceIn(-180f, 180f)
+         applyCombinedRotation()
+     }
+     findViewById<View>(R.id.btnRotateDown).setOnClickListener {
+         if (!photoStage.hasPhoto()) return@setOnClickListener
+         fineSliderAngle = (fineSliderAngle - 1f).coerceIn(-180f, 180f)
+         applyCombinedRotation()
+     }
+     
 findViewById<View>(R.id.btnRotate90).setOnClickListener {
             if (!photoStage.hasPhoto()) {
                 Toast.makeText(this, dualSlash(AppLangs.get(lang1Code).pickPhotoFirst, AppLangs.get(lang2Code).pickPhotoFirst), Toast.LENGTH_SHORT).show()
@@ -467,7 +462,6 @@ private fun cancelResizeMode() {
 
 base90Angle = 0f
         fineSliderAngle = 0f
-        seekRotate.progress = 90
         tvAngleVal.text = "0°"
         tvZoomVal.text = "100%"
 
@@ -499,7 +493,6 @@ if (resultBmp != null) {
             originalHeightPx = resultBmp.height
             base90Angle = 0f
             fineSliderAngle = 0f
-            seekRotate.progress = 90
             tvAngleVal.text = "0°"
             tvZoomVal.text = "100%"
             photoStage.setPhoto(resultBmp, resetTransform = true)
@@ -609,13 +602,11 @@ private fun showCustomAngleDialog() {
                 val deg = (input.text.toString().toFloatOrNull() ?: 0f).coerceIn(-180f, 180f)
                 base90Angle = 0f
                 fineSliderAngle = deg
-                seekRotate.progress = (deg.coerceIn(-45f, 45f) * 2f + 90f).roundToInt().coerceIn(0, 180)
                 applyCombinedRotation()
             }
             .setNeutralButton("0° Reset") { _, _ ->
                 base90Angle = 0f
                 fineSliderAngle = 0f
-                seekRotate.progress = 90
                 applyCombinedRotation()
             }
             .setNegativeButton(dualSlash(s1.cancel, s2.cancel), null)
@@ -1025,7 +1016,6 @@ base90Angle = 0f
                 layoutCropResizePanel.visibility = View.GONE
                 layoutCancelOkRow.visibility = View.GONE
                 layoutSaveRow.visibility = View.VISIBLE
-                seekRotate.progress = 90
                 tvAngleVal.text = "0°"
                 tvZoomVal.text = "100%"
 
@@ -1267,7 +1257,6 @@ AlertDialog.Builder(this)
                     originalHeightPx = it.height
                     base90Angle = 0f
                     fineSliderAngle = 0f
-                    seekRotate.progress = 90
                     tvAngleVal.text = "0°"
                     photoStage.setRotationAngle(0f)
                     photoStage.setPhoto(it, resetTransform = false)
